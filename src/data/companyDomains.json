@@ -1,5 +1,6 @@
 {
   "exact": {
+    "360": "360.cn",
     "华为": "huawei.com",
     "华为海思": "hisilicon.com",
     "海思": "hisilicon.com",
@@ -229,7 +230,6 @@
     "金蝶": "kingdee.com",
     "恒生电子": "hundsun.com",
     "奇安信": "qianxin.com",
-    "360": "360.cn",
     "搜狐": "sohu.com",
     "搜狐畅游": "changyou.com",
     "新浪": "sina.com.cn",
@@ -241,7 +241,7 @@
     "传音控股": "transsion.com",
     "立讯精密": "luxshare-ict.com",
     "歌尔股份": "goertek.com",
-    "蓝思科技": "lens.com.cn",
+    "蓝思科技": "hnlens.com",
     "毕马威": "kpmg.com",
     "普华永道": "pwc.com",
     "德勤": "deloitte.com",
@@ -259,218 +259,2713 @@
     "复星医药": "fosunpharma.com",
     "HelloTalk": "hellotalk.com",
     "致同": "grantthornton.cn",
-    "凡岛": "fandow.com"
+    "凡岛": "fandow.com",
+    "中兴": "zte.com.cn",
+    "bilibili": "bilibili.com",
+    "大华": "dahuatech.com",
+    "绵阳九院": "caep.ac.cn",
+    "一飞院": "avic.com",
+    "航天一院": "spacechina.com",
+    "中国航天科技集团": "spacechina.com",
+    "中国航天科技": "spacechina.com",
+    "中国航天科工集团": "casic.com.cn",
+    "中国航天科工": "casic.com.cn",
+    "中国航空工业集团": "avic.com",
+    "沪东中华造船": "cssc.net.cn",
+    "江南造船": "cssc.net.cn",
+    "轻舟智行": "qcraft.ai",
+    "建信金科": "ccb.com",
+    "苏州移动": "10086.cn",
+    "苏州电信": "chinatelecom.com.cn",
+    "学而思": "100tal.com",
+    "好未来学而思": "100tal.com",
+    "阿里云计算": "aliyun.com",
+    "平头哥": "t-head.cn",
+    "中粮集团": "cofco.com",
+    "中粮": "cofco.com",
+    "中国中化": "sinochem.com",
+    "中国保利": "poly.com.cn",
+    "保利集团": "poly.com.cn",
+    "中国五矿": "minmetals.com.cn",
+    "五矿集团": "minmetals.com.cn",
+    "鞍钢": "ansteel.cn",
+    "鞍钢集团": "ansteel.cn",
+    "中国东航": "ceair.com",
+    "东方航空": "ceair.com",
+    "中国南航": "csair.cn",
+    "南方航空": "csair.cn",
+    "中国国航": "airchina.com.cn",
+    "中国电子": "cec.com.cn",
+    "兵装集团": "csgc.com.cn",
+    "中国兵器装备": "csgc.com.cn",
+    "中煤集团": "chinacoal.com",
+    "中国中煤": "chinacoal.com",
+    "中国黄金": "chinagoldgroup.com",
+    "中国化学": "cncec.cn",
+    "中国化工": "cncec.cn",
+    "中国有研": "grinm.com",
+    "有研科技": "grinm.com",
+    "有研硅": "grinm.com",
+    "中信集团": "group.citic",
+    "中国中信": "group.citic",
+    "通用技术集团": "gt.cn",
+    "中国通用技术": "gt.cn",
+    "中国诚通": "cctgroup.com.cn",
+    "中国稀土": "regcc.cn",
+    "中国旅游集团": "ctg.cn",
+    "中国农业发展银行": "adbc.com.cn",
+    "农发行": "adbc.com.cn",
+    "中国进出口银行": "eximbank.gov.cn",
+    "进出口银行": "eximbank.gov.cn",
+    "中国信达": "cinda.com.cn",
+    "中国太平": "cntaiping.com",
+    "中国东方资产": "coamc.com.cn",
+    "中国长城资产": "gwamcc.com",
+    "中国再保险": "chinare.com.cn",
+    "中国银河证券": "chinastock.com.cn",
+    "银河证券": "chinastock.com.cn",
+    "中国银河": "china-galaxy.com.cn",
+    "中投公司": "china-inv.cn",
+    "中国建科": "cctc.cn",
+    "中国煤科": "ccteg.cn",
+    "中煤科工": "ccteg.cn",
+    "中国中检": "ccic.com",
+    "中国航材": "casc.com.cn",
+    "中国航油": "cnaf.com",
+    "中国安能": "china-an.cn",
+    "中国钢研": "cisri.com.cn",
+    "矿冶集团": "bgrimm.com",
+    "中国国新": "crhc.cn",
+    "中林集团": "cfgc.cn",
+    "中国农发集团": "cnadc.com.cn",
+    "北大荒": "chinabdh.com",
+    "中咨公司": "ciecc.com.cn",
+    "华润集团": "crc.com.cn",
+    "华润": "crc.com.cn",
+    "华润置地": "crc.com.cn",
+    "华润医药": "crc.com.cn",
+    "华润微电子": "crmicro.com",
+    "华润微": "crmicro.com",
+    "国药集团": "sinopharm.com",
+    "招商局集团": "cmhk.com",
+    "招商局": "cmhk.com",
+    "中国建材": "cnbm.com.cn",
+    "国机集团": "sinomach.com.cn",
+    "国机重装": "sinomach.com.cn",
+    "中国铁路": "china-railway.com.cn",
+    "国铁集团": "china-railway.com.cn",
+    "中国通号": "crsc.cn",
+    "中国西电": "xd.com.cn",
+    "中国西电集团": "xd.com.cn",
+    "中国电气装备": "cee-group.cn",
+    "许继集团": "xjgc.com",
+    "南瑞集团": "narigroup.com",
+    "国电南瑞": "narigroup.com",
+    "南瑞继保": "nrec.com",
+    "上海电气": "shanghai-electric.com",
+    "上海电气集团": "shanghai-electric.com",
+    "东方电气": "dongfang.com",
+    "哈电集团": "harbin-electric.com",
+    "宇通客车": "yutong.com",
+    "宇通集团": "yutong.com",
+    "宇通": "yutong.com",
+    "汽车之家": "autohome.com.cn",
+    "江西铜业": "jxcc.com",
+    "包钢集团": "baoganggf.com",
+    "河钢集团": "hbisco.com",
+    "首钢集团": "shougang.com.cn",
+    "晋能控股": "jnkgjtnews.com",
+    "晋能控股集团": "jnkgjtnews.com",
+    "山东高速": "sdhsg.com",
+    "山东高速集团": "sdhsg.com",
+    "蜀道集团": "shudaojt.com",
+    "四川长虹": "changhong.com",
+    "长虹": "changhong.com",
+    "长虹集团": "changhong.com",
+    "金川集团": "jnmc.com",
+    "雅砻江水电": "ylhdc.com.cn",
+    "长江设计集团": "cjwsjy.com.cn",
+    "青海盐湖工业股份": "qhyhgf.com",
+    "盐湖股份": "qhyhgf.com",
+    "中科院上海微系统所": "cas.cn",
+    "中科院上海技术物理所": "cas.cn",
+    "中科院长春光机所": "cas.cn",
+    "上海集成电路研发中心": "icrd.com.cn",
+    "中兴微电子": "zte.com.cn",
+    "联发科": "mediatek.com",
+    "MediaTek": "mediatek.com",
+    "卓胜微": "maxscend.com",
+    "沐曦股份": "metax-tech.com",
+    "沐曦": "metax-tech.com",
+    "壁仞科技": "birentech.com",
+    "燧原科技": "enflametech.com",
+    "复旦微电子": "fmsh.com",
+    "复旦微": "fmsh.com",
+    "豪威集团": "omnivision-group.com",
+    "澜起科技": "montage-tech.com",
+    "纳芯微": "novosns.com",
+    "晶晨股份": "amlogic.com",
+    "芯原股份": "verisilicon.com",
+    "台积电": "tsmc.com",
+    "TSMC": "tsmc.com",
+    "SK海力士": "skhynix.com",
+    "士兰微": "silan.com.cn",
+    "芯联集成": "smecs.com",
+    "和舰芯片": "hjtc.com.cn",
+    "积塔半导体": "gtasemi.com.cn",
+    "扬杰科技": "21yangjie.com",
+    "捷捷微电": "jjwdz.com",
+    "盛美上海": "acmrcsh.com",
+    "拓荆科技": "piotech.cn",
+    "芯源微": "kingsemi.com",
+    "华海清科": "hwatsing.com",
+    "中科飞测": "skyverse.cn",
+    "精测电子": "jingce.com",
+    "晶盛机电": "jsg.cc",
+    "长川科技": "hzcctech.com",
+    "华峰测控": "accotest.com",
+    "微导纳米": "leadmicro.com",
+    "至纯科技": "pncprocess.com",
+    "ASML": "asml.com",
+    "应用材料": "appliedmaterials.com",
+    "泛林集团": "lamresearch.com",
+    "科磊": "kla.com",
+    "KLA": "kla.com",
+    "东京电子": "tel.com",
+    "爱德万测试": "advantest.com",
+    "长电科技": "jcetglobal.com",
+    "通富微电": "tfme.com",
+    "华天科技": "tsht-tech.com",
+    "盛合晶微": "sjsemi.com",
+    "日月光": "aseglobal.com",
+    "安靠科技": "amkor.com",
+    "矽品科技": "spil.com.tw",
+    "力成科技": "pti.com.tw",
+    "颀中科技": "chipmore.com.cn",
+    "华岭股份": "sinoictest.com.cn",
+    "捷敏电子": "gemi-tech.com",
+    "沪硅产业": "nsig.com",
+    "新昇半导体": "zingsemi.com",
+    "安集科技": "anjimicro.com",
+    "江丰电子": "kfmic.com",
+    "南大光电": "natachem.com",
+    "鼎龙股份": "dinglong.com.cn",
+    "雅克科技": "yokechem.com",
+    "立昂微": "lion-m.com",
+    "晶瑞电材": "jingrui-chem.com.cn",
+    "江化微": "jianghua-chem.com",
+    "上海新阳": "sinyang.com.cn",
+    "华大九天": "empyrean.com.cn",
+    "概伦电子": "primarius-tech.com",
+    "广立微": "semitronix.com",
+    "芯华章": "x-epic.com",
+    "国微思尔芯": "s2cinc.com",
+    "思尔芯": "s2cinc.com",
+    "合见工软": "univista-isg.com",
+    "新思科技": "synopsys.com",
+    "Synopsys": "synopsys.com",
+    "楷登电子": "cadence.com",
+    "Cadence": "cadence.com",
+    "Arm中国": "armchina.com",
+    "ARM": "arm.com",
+    "英飞凌": "infineon.com",
+    "意法半导体": "st.com",
+    "恩智浦": "nxp.com",
+    "安森美": "onsemi.com",
+    "臻驱科技": "leadrive.com",
+    "斯达半导": "powersemi.com",
+    "新洁能": "ncepower.com",
+    "芯朋微": "chipown.com.cn",
+    "宏微科技": "macmicst.com",
+    "东微半导": "orientalsemi.com",
+    "芯驰科技": "semidrive.com",
+    "杰发科技": "autochips.com",
+    "格科微": "gcoreinc.com",
+    "伟测科技": "v-test.com.cn",
+    "飞凯材料": "phichem.com.cn",
+    "艾森股份": "aisensemi.com",
+    "艾为电子": "awinic.com",
+    "南芯科技": "southchip.com",
+    "大族激光": "hanslaser.com",
+    "长光卫星": "charmingglobe.com",
+    "特变电工": "tbea.com",
+    "康龙化成": "pharmaron.com",
+    "金风科技": "goldwind.com",
+    "新松机器人": "siasun.com",
+    "齐鲁制药": "qilu-pharma.com",
+    "潍柴动力": "weichaipower.com",
+    "远景能源": "envision-group.com",
+    "远景科技": "envision-group.com",
+    "中联重科": "zoomlion.com",
+    "公牛集团": "gongniu.cn",
+    "基恩士": "keyence.com.cn",
+    "伊利集团": "yili.com",
+    "伊利": "yili.com",
+    "蒙牛": "mengniu.com.cn",
+    "隆基绿能": "longi.com",
+    "隆基": "longi.com",
+    "晶科能源": "jinkosolar.com",
+    "天合光能": "trinasolar.com",
+    "锐捷网络": "ruijie.com.cn",
+    "国轩高科": "gotion.com.cn",
+    "艾罗能源": "solaxpower.com",
+    "信达生物": "innoventbio.com",
+    "德赛西威": "desaysv.com",
+    "先导智能": "leadintelligent.com",
+    "中国重汽": "sinotruk.com",
+    "爱立信": "ericsson.com",
+    "新华三": "h3c.com",
+    "正浩创新": "ecoflow.com",
+    "舜宇光学": "sunnyoptical.com",
+    "蓝箭航天": "landspace.com",
+    "高德红外": "guideir.com",
+    "韶音科技": "shokz.com.cn",
+    "埃斯顿": "estun.com",
+    "江铃汽车": "jmc.com.cn",
+    "豪迈集团": "himile.com",
+    "海天味业": "haitian-food.com",
+    "长飞光纤": "yofc.com",
+    "安图生物": "autobio.com.cn",
+    "瑞普生物": "ringpu.com",
+    "亿联网络": "yealink.com",
+    "邦德激光": "bodor.com",
+    "和利时": "hollysys.com",
+    "经纬恒润": "hirain.com",
+    "领益智造": "lingyiitech.com",
+    "正泰集团": "chint.net",
+    "正泰电器": "chint.net",
+    "石药集团": "cspc.com.hk",
+    "锐科激光": "raycuslaser.com",
+    "天健会计师事务所": "pccpa.cn",
+    "赣锋锂业": "ganfenglithium.com",
+    "中伟股份": "cngrgf.com.cn",
+    "牧原食品股份": "muyuanfoods.com",
+    "牧原股份": "muyuanfoods.com",
+    "苏宁易购": "suning.cn",
+    "亨通集团": "hengtonggroup.com",
+    "雀巢中国": "nestle.com.cn",
+    "雀巢": "nestle.com",
+    "欧菲光": "ofilm.com",
+    "宝洁": "pg.com",
+    "道通智能": "autelrobotics.cn",
+    "道通科技": "auteltech.cn",
+    "极飞科技": "xa.com",
+    "烽火通信": "fiberhome.com",
+    "虾皮": "shopee.com",
+    "Shopee": "shopee.com",
+    "上海联合汽车电子": "uaes.com",
+    "联合汽车电子": "uaes.com",
+    "江淮汽车": "jac.com.cn",
+    "睿创微纳": "raytrontek.com",
+    "极智嘉机器人": "geekplus.com",
+    "极智嘉": "geekplus.com",
+    "思灵机器人": "agile-robots.com",
+    "CVTE": "cvte.com",
+    "视源股份": "cvte.com",
+    "同花顺": "10jqka.com.cn",
+    "东方财富": "eastmoney.com",
+    "紫金矿业": "zijinmining.com",
+    "华工科技": "hgtech.com.cn",
+    "通策医疗": "topchoice.com.cn",
+    "新和成": "cnhu.com",
+    "三棵树": "skshu.com.cn",
+    "天风证券": "tfzq.com",
+    "叠纸游戏": "papegames.com",
+    "鹰角网络": "hypergryph.com",
+    "库洛游戏": "kurogames.com",
+    "拓竹科技": "bambulab.com",
+    "追觅科技": "dreame.tech",
+    "石头科技": "roborock.com",
+    "科沃斯": "ecovacs.cn",
+    "九号公司": "ninebot.com",
+    "华勤技术": "huaqin.com",
+    "闻泰科技": "wingtech.com",
+    "东山精密": "dsbj.com",
+    "深南电路": "scc.com.cn",
+    "生益科技": "syst.com.cn",
+    "药明生物": "wuxibiologics.com",
+    "云南白药": "yunnanbaiyao.com.cn",
+    "片仔癀": "zzpzh.com",
+    "智飞生物": "zhifeishengwu.com",
+    "希音": "shein.com",
+    "SHEIN": "shein.com",
+    "卓驭": "zyt.com",
+    "卓驭科技": "zyt.com",
+    "华润三九": "999.com.cn",
+    "法雷奥": "valeo.com",
+    "大陆集团": "continental.com",
+    "采埃孚": "zf.com",
+    "电装": "denso.com",
+    "ABB": "abb.com",
+    "施耐德电气": "se.com",
+    "施耐德": "se.com",
+    "霍尼韦尔": "honeywell.com",
+    "通用电气": "ge.com",
+    "GE医疗": "gehealthcare.com",
+    "飞利浦": "philips.com",
+    "联合利华": "unilever.com",
+    "欧莱雅": "loreal.com",
+    "玛氏": "mars.com",
+    "可口可乐": "coca-cola.com",
+    "百事": "pepsico.com",
+    "强生": "jnj.com",
+    "辉瑞": "pfizer.com",
+    "阿斯利康": "astrazeneca.com",
+    "诺华": "novartis.com",
+    "罗氏": "roche.com",
+    "赛诺菲": "sanofi.com",
+    "默沙东": "msd.com",
+    "礼来": "lilly.com",
+    "麦肯锡": "mckinsey.com",
+    "波士顿咨询": "bcg.com",
+    "BCG": "bcg.com",
+    "贝恩": "bain.com",
+    "埃森哲": "accenture.com",
+    "IBM": "ibm.com",
+    "SAP": "sap.com",
+    "思科": "cisco.com",
+    "Cisco": "cisco.com",
+    "戴尔": "dell.com",
+    "惠普": "hp.com",
+    "松下": "panasonic.com",
+    "日立": "hitachi.com",
+    "三菱": "mitsubishielectric.com",
+    "瑞萨": "renesas.com",
+    "村田": "murata.com",
+    "TDK": "tdk.com",
+    "博通": "broadcom.com",
+    "Marvell": "marvell.com",
+    "新凯来": "sicarrier.com",
+    "九坤投资": "ubiquant.com",
+    "幻方量化": "high-flyer.cn",
+    "明汯投资": "minghongfund.com",
+    "茶颜悦色": "sexytea2013.com",
+    "瑞幸咖啡": "lkcoffee.com",
+    "蜜雪冰城": "mxbc.com",
+    "农夫山泉": "nongfuspring.com",
+    "康师傅": "kangshifu.com.cn",
+    "茅台": "moutaichina.com",
+    "五粮液": "wuliangye.com.cn",
+    "中国中免": "cdfg.com.cn",
+    "中远海运": "coscoshipping.com",
+    "中国远洋海运": "coscoshipping.com",
+    "招商蛇口": "cmsk1979.com",
+    "万科": "vanke.com",
+    "龙湖": "longfor.com",
+    "中海地产": "coli688.com",
+    "华住集团": "huazhu.com",
+    "大华银行": "uobgroup.com",
+    "高德地图": "amap.com",
+    "高德": "amap.com",
+    "菜鸟": "cainiao.com",
+    "菜鸟网络": "cainiao.com",
+    "盒马": "freshippo.com",
+    "优酷": "youku.com",
+    "广船国际": "chinagsi.com",
+    "太原钢铁": "tisco.com.cn",
+    "太原钢铁集团": "tisco.com.cn",
+    "太钢": "tisco.com.cn",
+    "平高集团": "pinggao.com",
+    "中国电气装备集团": "cee-group.cn",
+    "国家管网": "pipechina.com.cn",
+    "国家管网集团": "pipechina.com.cn",
+    "岚图汽车": "voyah.com.cn",
+    "阿维塔": "avatr.com",
+    "极氪": "zeekrlife.com",
+    "极氪汽车": "zeekrlife.com",
+    "智己汽车": "immotors.com",
+    "深蓝汽车": "deepal.com.cn",
+    "问界": "aito.auto",
+    "腾势": "denza.com",
+    "广汽埃安": "aion.com.cn",
+    "埃安": "aion.com.cn",
+    "乐道汽车": "onvo.cn",
+    "中信戴卡": "dicastal.com",
+    "上海医药": "sphchina.com",
+    "万家基金": "wjasset.com",
+    "海油工程": "cooec.com.cn",
+    "中国中冶": "mcc.com.cn",
+    "中国铁塔": "china-tower.com",
+    "中国广电": "cbn.cn",
+    "中国卫星": "spacesat.com.cn",
+    "易方达": "efunds.com.cn",
+    "易方达基金": "efunds.com.cn",
+    "华夏基金": "chinaamc.com",
+    "南方基金": "nffund.com",
+    "广发基金": "gffunds.com.cn",
+    "博时基金": "bosera.com",
+    "嘉实基金": "jsfund.cn",
+    "富国基金": "fullgoal.com.cn",
+    "汇添富": "99fund.com",
+    "招商基金": "cmfchina.com",
+    "申万宏源": "swhysc.com",
+    "海通证券": "htsec.com",
+    "国信证券": "guosen.com.cn",
+    "兴业证券": "xyzq.com.cn",
+    "东方证券": "dfzq.com.cn",
+    "光大证券": "ebscn.com",
+    "中泰证券": "zts.com.cn",
+    "浙商银行": "czbank.com",
+    "渤海银行": "cbhb.com.cn",
+    "恒丰银行": "hfbank.com.cn",
+    "杭州银行": "hzbank.com.cn",
+    "南京银行": "njcb.com.cn",
+    "成都银行": "bocd.com.cn",
+    "长沙银行": "cscb.cn",
+    "重庆银行": "cqcbank.com",
+    "徽商银行": "hsbank.com.cn",
+    "厦门国际银行": "xib.com.cn",
+    "友邦保险": "aia.com.cn",
+    "瑞芯微": "rock-chips.com",
+    "全志科技": "allwinnertech.com",
+    "飞腾": "phytium.com.cn",
+    "飞腾信息技术": "phytium.com.cn",
+    "移远通信": "quectel.com",
+    "超聚变": "xfusion.com",
+    "四维图新": "navinfo.com",
+    "千寻位置": "qxwz.com",
+    "时代天使": "angelalign.com",
+    "华测检测": "cti-cert.com",
+    "以岭药业": "yiling.cn",
+    "柳工": "liugong.com",
+    "柳工集团": "liugong.com",
+    "金发科技": "kingfa.com",
+    "北方稀土": "reht.com",
+    "宝丰能源": "baofengenergy.com",
+    "宁夏宝丰能源": "baofengenergy.com",
+    "立信会计师事务所": "bdo.com.cn",
+    "中汇会计师事务所": "zhcpa.cn",
+    "TP-LINK": "tp-link.com.cn",
+    "TP-LINK联洲国际": "tp-link.com.cn",
+    "中望软件": "zwsoft.cn",
+    "台达电子": "delta-china.com.cn",
+    "优必选": "ubtrobot.com",
+    "优必选机器人": "ubtrobot.com",
+    "极兔速递": "jtexpress.cn",
+    "宇视科技": "uniview.com",
+    "特来电": "teld.cn",
+    "康冠科技": "ktc.cn",
+    "延锋": "yanfeng.com",
+    "海辰储能": "hithium.com",
+    "亿咖通": "ecarxgroup.com",
+    "合盛硅业": "hoshinesilicon.com",
+    "云从科技": "cloudwalk.com",
+    "华中数控": "huazhongcnc.com",
+    "沈鼓集团": "shengu.com.cn",
+    "太重集团": "tz.com.cn",
+    "兰石集团": "lsgroup.com.cn",
+    "华大智造": "mgi-tech.com",
+    "迈威生物": "mabwell.com",
+    "荣昌生物": "remegen.cn",
+    "君实生物": "junshipharma.com",
+    "康方生物": "akesobio.com",
+    "乐鑫科技": "espressif.com",
+    "中科宇航": "cas-space.com",
+    "星河动力": "galactic-energy.cn",
+    "银河航天": "galaxyspace.com.cn",
+    "天兵科技": "spacepioneer.cc",
+    "零一万物": "01.ai",
+    "阶跃星辰": "stepfun.com",
+    "百川智能": "baichuan-ai.com",
+    "面壁智能": "modelbest.cn",
+    "哈啰": "hello-inc.com",
+    "满帮": "ymm56.com",
+    "同程旅行": "ly.com",
+    "去哪儿": "qunar.com",
+    "知乎": "zhihu.com",
+    "喜马拉雅": "ximalaya.com",
+    "虎牙": "huya.com",
+    "斗鱼": "douyu.com",
+    "三七互娱": "37wan.net",
+    "完美世界": "pwrd.com",
+    "吉比特": "g-bits.com",
+    "西山居": "seasungames.com",
+    "波克城市": "pook.com",
+    "大参林": "dslyy.com",
+    "老百姓大药房": "lbxdrugs.com",
+    "爱尔眼科": "aierchina.com",
+    "安踏": "anta.com",
+    "李宁": "lining.com",
+    "特步": "xtep.com.cn",
+    "波司登": "bosideng.com",
+    "名创优品": "miniso.com",
+    "泡泡玛特": "popmart.com",
+    "霸王茶姬": "chagee.com",
+    "古茗": "gumingnc.com",
+    "喜茶": "heytea.com",
+    "奈雪的茶": "naixue.com",
+    "海底捞": "haidilao.com",
+    "百胜中国": "yumchina.com",
+    "大众汽车": "vw.com.cn",
+    "宝马": "bmw.com.cn",
+    "奔驰": "mercedes-benz.com.cn",
+    "丰田": "toyota.com.cn",
+    "本田": "honda.com.cn",
+    "现代汽车": "hyundai.com.cn",
+    "星巴克": "starbucks.com.cn",
+    "麦当劳": "mcdonalds.com.cn",
+    "沃尔玛": "wal-martchina.com",
+    "迪卡侬": "decathlon.com.cn",
+    "宜家": "ikea.cn",
+    "无印良品": "muji.com.cn",
+    "优衣库": "uniqlo.cn",
+    "耐克": "nike.com",
+    "阿迪达斯": "adidas.com.cn",
+    "欧姆龙": "omron.com.cn",
+    "发那科": "shanghai-fanuc.com.cn",
+    "安川电机": "yaskawa.com.cn",
+    "库卡": "kuka.com",
+    "康明斯": "cummins.com.cn",
+    "卡特彼勒": "caterpillar.com",
+    "米其林": "michelin.com.cn",
+    "巴斯夫": "basf.com",
+    "陶氏": "dow.com",
+    "杜邦": "dupont.cn",
+    "3M": "3m.com.cn",
+    "拜耳": "bayer.com.cn",
+    "美敦力": "medtronic.com",
+    "雅培": "abbott.com.cn",
+    "丹纳赫": "danaher.com",
+    "赛默飞": "thermofisher.com",
+    "西门子医疗": "siemens-healthineers.com.cn",
+    "蔡司": "zeiss.com.cn",
+    "安捷伦": "agilent.com",
+    "是德科技": "keysight.com",
+    "罗德与施瓦茨": "rohde-schwarz.com",
+    "泰克": "tek.com",
+    "阿斯麦": "asml.com",
+    "路威酩轩": "lvmh.com",
+    "LVMH": "lvmh.com"
   },
   "prefix": [
-    ["华为海思", "hisilicon.com"],
-    ["华为", "huawei.com"],
-    ["腾讯", "tencent.com"],
-    ["字节跳动", "bytedance.com"],
-    ["抖音", "bytedance.com"],
-    ["阿里巴巴", "alibaba.com"],
-    ["阿里", "alibaba.com"],
-    ["淘宝", "taobao.com"],
-    ["蚂蚁", "antgroup.com"],
-    ["美团", "meituan.com"],
-    ["百度", "baidu.com"],
-    ["京东", "jd.com"],
-    ["拼多多", "pinduoduo.com"],
-    ["网易", "163.com"],
-    ["小米汽车", "xiaomiev.com"],
-    ["小米", "mi.com"],
-    ["小红书", "xiaohongshu.com"],
-    ["快手", "kuaishou.com"],
-    ["哔哩哔哩", "bilibili.com"],
-    ["携程", "ctrip.com"],
-    ["得物", "dewu.com"],
-    ["米哈游", "mihoyo.com"],
-    ["科大讯飞", "iflytek.com"],
-    ["深信服", "sangfor.com.cn"],
-    ["金山办公", "wps.cn"],
-    ["大疆", "dji.com"],
-    ["影石", "insta360.com"],
-    ["比亚迪", "byd.com"],
-    ["宁德时代", "catl.com"],
-    ["理想汽车", "lixiang.com"],
-    ["蔚来", "nio.com"],
-    ["小鹏", "xiaopeng.com"],
-    ["零跑", "leapmotor.com"],
-    ["吉利", "geely.com"],
-    ["奇瑞", "chery.cn"],
-    ["长安汽车", "changan.com.cn"],
-    ["长城汽车", "gwm.com.cn"],
-    ["上汽", "saicmotor.com"],
-    ["广汽", "gac.com.cn"],
-    ["东风汽车", "dfmc.com.cn"],
-    ["中国一汽", "faw.com.cn"],
-    ["一汽", "faw.com.cn"],
-    ["赛力斯", "seres.cn"],
-    ["特斯拉", "tesla.com"],
-    ["亿纬锂能", "evebattery.com"],
-    ["阳光电源", "sungrowpower.com"],
-    ["欣旺达", "sunwoda.com"],
-    ["中芯国际", "smics.com"],
-    ["华虹", "huahonggrace.com"],
-    ["长江存储", "ymtc.com"],
-    ["长鑫存储", "cxmt.com"],
-    ["中微", "amec-inc.com"],
-    ["北方华创", "naura.com"],
-    ["韦尔股份", "omnivision-group.com"],
-    ["紫光展锐", "unisoc.com"],
-    ["海光信息", "hygon.cn"],
-    ["寒武纪", "cambricon.com"],
-    ["兆易创新", "gigadevice.com"],
-    ["上海微电子", "smee.com.cn"],
-    ["英伟达", "nvidia.com"],
-    ["高通", "qualcomm.com"],
-    ["德州仪器", "ti.com"],
-    ["英特尔", "intel.com"],
-    ["苹果", "apple.com"],
-    ["微软", "microsoft.com"],
-    ["亚马逊", "amazon.com"],
-    ["西门子", "siemens.com"],
-    ["博世", "bosch.com"],
-    ["索尼", "sony.com"],
-    ["三星", "samsung.com"],
-    ["中兴通讯", "zte.com.cn"],
-    ["荣耀", "honor.com"],
-    ["海康威视", "hikvision.com"],
-    ["浙江大华", "dahuatech.com"],
-    ["大华股份", "dahuatech.com"],
-    ["京东方", "boe.com"],
-    ["汇川技术", "inovance.com"],
-    ["三一重工", "sanygroup.com"],
-    ["三一", "sanygroup.com"],
-    ["徐工", "xcmg.com"],
-    ["美的", "midea.com"],
-    ["海尔", "haier.com"],
-    ["海信", "hisense.com"],
-    ["格力", "gree.com"],
-    ["迈瑞", "mindray.com"],
-    ["联影", "united-imaging.com"],
-    ["恒瑞", "hengrui.com"],
-    ["药明康德", "wuxiapptec.com"],
-    ["百济神州", "beigene.com"],
-    ["万华化学", "whchem.com"],
-    ["中控技术", "supcon.com"],
-    ["中国中车", "crrcgc.cc"],
-    ["中车", "crrcgc.cc"],
-    ["国家电网", "sgcc.com.cn"],
-    ["国网", "sgcc.com.cn"],
-    ["南方电网", "csg.cn"],
-    ["南网", "csg.cn"],
-    ["中国移动", "10086.cn"],
-    ["中国电信", "chinatelecom.com.cn"],
-    ["中国联通", "chinaunicom.com.cn"],
-    ["中国石油", "cnpc.com.cn"],
-    ["中石油", "cnpc.com.cn"],
-    ["中国石化", "sinopecgroup.com"],
-    ["中石化", "sinopecgroup.com"],
-    ["中国海油", "cnooc.com.cn"],
-    ["中海油", "cnooc.com.cn"],
-    ["中国烟草", "tobacco.gov.cn"],
-    ["中烟", "tobacco.gov.cn"],
-    ["中国核工业", "cnnc.com.cn"],
-    ["中核", "cnnc.com.cn"],
-    ["中国广核", "cgnpc.com.cn"],
-    ["中广核", "cgnpc.com.cn"],
-    ["国家能源", "ceic.com"],
-    ["中国华能", "chng.com.cn"],
-    ["华能", "chng.com.cn"],
-    ["三峡", "ctg.com.cn"],
-    ["中国华电", "chd.com.cn"],
-    ["中国大唐", "china-cdt.com"],
-    ["国家电投", "spic.com.cn"],
-    ["中国建筑", "cscec.com"],
-    ["中建", "cscec.com"],
-    ["中国中铁", "crecg.com"],
-    ["中铁建", "crcc.cn"],
-    ["中国铁建", "crcc.cn"],
-    ["中铁", "crecg.com"],
-    ["中国交建", "ccccltd.cn"],
-    ["中交", "ccccltd.cn"],
-    ["中国电建", "powerchina.cn"],
-    ["中国能建", "ceec.net.cn"],
-    ["中国商飞", "comac.cc"],
-    ["中国工商银行", "icbc.com.cn"],
-    ["工商银行", "icbc.com.cn"],
-    ["中国建设银行", "ccb.com"],
-    ["建设银行", "ccb.com"],
-    ["中国农业银行", "abchina.com"],
-    ["农业银行", "abchina.com"],
-    ["中国银行", "boc.cn"],
-    ["交通银行", "bankcomm.com"],
-    ["邮储银行", "psbc.com"],
-    ["邮政储蓄", "psbc.com"],
-    ["招商银行", "cmbchina.com"],
-    ["国家开发银行", "cdb.com.cn"],
-    ["兴业银行", "cib.com.cn"],
-    ["浦发银行", "spdb.com.cn"],
-    ["中信银行", "citicbank.com"],
-    ["光大银行", "cebbank.com"],
-    ["民生银行", "cmbc.com.cn"],
-    ["广发银行", "cgbchina.com.cn"],
-    ["华夏银行", "hxb.com.cn"],
-    ["北京银行", "bankofbeijing.com.cn"],
-    ["上海银行", "bosc.cn"],
-    ["宁波银行", "nbcb.com.cn"],
-    ["江苏银行", "jsbchina.cn"],
-    ["中国平安", "pingan.com"],
-    ["平安", "pingan.com"],
-    ["中国人寿", "e-chinalife.com"],
-    ["中国人保", "picc.com"],
-    ["中国太保", "cpic.com.cn"],
-    ["太平洋", "cpic.com.cn"],
-    ["阳光保险", "sinosig.com"],
-    ["泰康", "taikang.com"],
-    ["中信证券", "citics.com"],
-    ["中金", "cicc.com"],
-    ["华泰证券", "htsc.com.cn"],
-    ["国泰君安", "gtja.com"],
-    ["广发证券", "gf.com.cn"],
-    ["招商证券", "cmschina.com"],
-    ["航天科技", "spacechina.com"],
-    ["中国航天科技", "spacechina.com"],
-    ["航天科工", "casic.com.cn"],
-    ["中国航天科工", "casic.com.cn"],
-    ["航空工业", "avic.com"],
-    ["中国航空工业", "avic.com"],
-    ["中国航发", "aecc.cn"],
-    ["中国电科", "cetc.com.cn"],
-    ["中电科", "cetc.com.cn"],
-    ["中国电子科技", "cetc.com.cn"],
-    ["中国船舶", "cssc.net.cn"],
-    ["中船", "cssc.net.cn"],
-    ["中国工程物理研究院", "caep.ac.cn"],
-    ["中国兵器", "norincogroup.com.cn"],
-    ["顺丰", "sf-express.com"],
-    ["联想", "lenovo.com"],
-    ["滴滴", "didiglobal.com"],
-    ["商汤", "sensetime.com"],
-    ["万兴科技", "wondershare.cn"],
-    ["新东方", "xdf.cn"],
-    ["好未来", "100tal.com"],
-    ["高途", "gaotu.cn"],
-    ["浪潮", "inspur.com"],
-    ["用友", "yonyou.com"],
-    ["金蝶", "kingdee.com"],
-    ["恒生电子", "hundsun.com"],
-    ["奇安信", "qianxin.com"],
-    ["中国邮政", "chinapost.com.cn"],
-    ["宝武", "baowugroup.com"],
-    ["中铝", "chinalco.com.cn"],
-    ["立讯精密", "luxshare-ict.com"],
-    ["歌尔", "goertek.com"],
-    ["传音", "transsion.com"],
-    ["毕马威", "kpmg.com"],
-    ["普华永道", "pwc.com"],
-    ["德勤", "deloitte.com"],
-    ["安永", "ey.com"],
-    ["莉莉丝", "lilith.com"],
-    ["安克创新", "anker.com"],
-    ["珀莱雅", "proya.com"],
-    ["万物云", "onewo.com"],
-    ["广电运通", "grgbanking.com"]
+    [
+      "中国工程物理研究院",
+      "caep.ac.cn"
+    ],
+    [
+      "bilibili",
+      "bilibili.com"
+    ],
+    [
+      "DeepSeek",
+      "deepseek.com"
+    ],
+    [
+      "大华会计师事务所",
+      "dahua-cpa.com"
+    ],
+    [
+      "MiniMax",
+      "minimaxi.com"
+    ],
+    [
+      "Momenta",
+      "momenta.cn"
+    ],
+    [
+      "TP-LINK",
+      "tp-link.com.cn"
+    ],
+    [
+      "中国工商银行",
+      "icbc.com.cn"
+    ],
+    [
+      "中国建设银行",
+      "ccb.com"
+    ],
+    [
+      "中国农业银行",
+      "abchina.com"
+    ],
+    [
+      "国家开发银行",
+      "cdb.com.cn"
+    ],
+    [
+      "中国航天科技",
+      "spacechina.com"
+    ],
+    [
+      "中国航天科工",
+      "casic.com.cn"
+    ],
+    [
+      "中国航空工业",
+      "avic.com"
+    ],
+    [
+      "中国电子科技",
+      "cetc.com.cn"
+    ],
+    [
+      "中国兵器装备",
+      "csgc.com.cn"
+    ],
+    [
+      "中国旅游集团",
+      "ctg.cn"
+    ],
+    [
+      "农业发展银行",
+      "adbc.com.cn"
+    ],
+    [
+      "中国东方资产",
+      "coamc.com.cn"
+    ],
+    [
+      "中国长城资产",
+      "gwamcc.com"
+    ],
+    [
+      "Shopee",
+      "shopee.com"
+    ],
+    [
+      "厦门国际银行",
+      "xib.com.cn"
+    ],
+    [
+      "老百姓大药房",
+      "lbxdrugs.com"
+    ],
+    [
+      "罗德与施瓦茨",
+      "rohde-schwarz.com"
+    ],
+    [
+      "上海微电子",
+      "smee.com.cn"
+    ],
+    [
+      "中国核工业",
+      "cnnc.com.cn"
+    ],
+    [
+      "进出口银行",
+      "eximbank.gov.cn"
+    ],
+    [
+      "中国再保险",
+      "chinare.com.cn"
+    ],
+    [
+      "中兴微电子",
+      "zte.com.cn"
+    ],
+    [
+      "新松机器人",
+      "siasun.com"
+    ],
+    [
+      "SHEIN",
+      "shein.com"
+    ],
+    [
+      "中国科学院",
+      "cas.cn"
+    ],
+    [
+      "西门子医疗",
+      "siemens-healthineers.com.cn"
+    ],
+    [
+      "华为海思",
+      "hisilicon.com"
+    ],
+    [
+      "字节跳动",
+      "bytedance.com"
+    ],
+    [
+      "阿里巴巴",
+      "alibaba.com"
+    ],
+    [
+      "小米汽车",
+      "xiaomiev.com"
+    ],
+    [
+      "哔哩哔哩",
+      "bilibili.com"
+    ],
+    [
+      "科大讯飞",
+      "iflytek.com"
+    ],
+    [
+      "金山办公",
+      "wps.cn"
+    ],
+    [
+      "宁德时代",
+      "catl.com"
+    ],
+    [
+      "理想汽车",
+      "lixiang.com"
+    ],
+    [
+      "长安汽车",
+      "changan.com.cn"
+    ],
+    [
+      "长城汽车",
+      "gwm.com.cn"
+    ],
+    [
+      "东风汽车",
+      "dfmc.com.cn"
+    ],
+    [
+      "中国一汽",
+      "faw.com.cn"
+    ],
+    [
+      "亿纬锂能",
+      "evebattery.com"
+    ],
+    [
+      "阳光电源",
+      "sungrowpower.com"
+    ],
+    [
+      "中芯国际",
+      "smics.com"
+    ],
+    [
+      "长江存储",
+      "ymtc.com"
+    ],
+    [
+      "长鑫存储",
+      "cxmt.com"
+    ],
+    [
+      "北方华创",
+      "naura.com"
+    ],
+    [
+      "韦尔股份",
+      "omnivision-group.com"
+    ],
+    [
+      "紫光展锐",
+      "unisoc.com"
+    ],
+    [
+      "海光信息",
+      "hygon.cn"
+    ],
+    [
+      "兆易创新",
+      "gigadevice.com"
+    ],
+    [
+      "德州仪器",
+      "ti.com"
+    ],
+    [
+      "中兴通讯",
+      "zte.com.cn"
+    ],
+    [
+      "海康威视",
+      "hikvision.com"
+    ],
+    [
+      "浙江大华",
+      "dahuatech.com"
+    ],
+    [
+      "大华股份",
+      "dahuatech.com"
+    ],
+    [
+      "汇川技术",
+      "inovance.com"
+    ],
+    [
+      "三一重工",
+      "sanygroup.com"
+    ],
+    [
+      "药明康德",
+      "wuxiapptec.com"
+    ],
+    [
+      "百济神州",
+      "beigene.com"
+    ],
+    [
+      "万华化学",
+      "whchem.com"
+    ],
+    [
+      "中控技术",
+      "supcon.com"
+    ],
+    [
+      "中国中车",
+      "crrcgc.cc"
+    ],
+    [
+      "国家电网",
+      "sgcc.com.cn"
+    ],
+    [
+      "南方电网",
+      "csg.cn"
+    ],
+    [
+      "中国移动",
+      "10086.cn"
+    ],
+    [
+      "中国电信",
+      "chinatelecom.com.cn"
+    ],
+    [
+      "中国联通",
+      "chinaunicom.com.cn"
+    ],
+    [
+      "中国石油",
+      "cnpc.com.cn"
+    ],
+    [
+      "中国石化",
+      "sinopecgroup.com"
+    ],
+    [
+      "中国海油",
+      "cnooc.com.cn"
+    ],
+    [
+      "中国烟草",
+      "tobacco.gov.cn"
+    ],
+    [
+      "中国广核",
+      "cgnpc.com.cn"
+    ],
+    [
+      "国家能源",
+      "ceic.com"
+    ],
+    [
+      "中国华能",
+      "chng.com.cn"
+    ],
+    [
+      "中国华电",
+      "chd.com.cn"
+    ],
+    [
+      "中国大唐",
+      "china-cdt.com"
+    ],
+    [
+      "国家电投",
+      "spic.com.cn"
+    ],
+    [
+      "中国建筑",
+      "cscec.com"
+    ],
+    [
+      "中国中铁",
+      "crecg.com"
+    ],
+    [
+      "中国铁建",
+      "crcc.cn"
+    ],
+    [
+      "中国交建",
+      "ccccltd.cn"
+    ],
+    [
+      "中国电建",
+      "powerchina.cn"
+    ],
+    [
+      "中国能建",
+      "ceec.net.cn"
+    ],
+    [
+      "中国商飞",
+      "comac.cc"
+    ],
+    [
+      "工商银行",
+      "icbc.com.cn"
+    ],
+    [
+      "建设银行",
+      "ccb.com"
+    ],
+    [
+      "农业银行",
+      "abchina.com"
+    ],
+    [
+      "中国银行",
+      "boc.cn"
+    ],
+    [
+      "交通银行",
+      "bankcomm.com"
+    ],
+    [
+      "邮储银行",
+      "psbc.com"
+    ],
+    [
+      "邮政储蓄",
+      "psbc.com"
+    ],
+    [
+      "招商银行",
+      "cmbchina.com"
+    ],
+    [
+      "兴业银行",
+      "cib.com.cn"
+    ],
+    [
+      "浦发银行",
+      "spdb.com.cn"
+    ],
+    [
+      "中信银行",
+      "citicbank.com"
+    ],
+    [
+      "光大银行",
+      "cebbank.com"
+    ],
+    [
+      "民生银行",
+      "cmbc.com.cn"
+    ],
+    [
+      "广发银行",
+      "cgbchina.com.cn"
+    ],
+    [
+      "华夏银行",
+      "hxb.com.cn"
+    ],
+    [
+      "北京银行",
+      "bankofbeijing.com.cn"
+    ],
+    [
+      "上海银行",
+      "bosc.cn"
+    ],
+    [
+      "宁波银行",
+      "nbcb.com.cn"
+    ],
+    [
+      "江苏银行",
+      "jsbchina.cn"
+    ],
+    [
+      "中国平安",
+      "pingan.com"
+    ],
+    [
+      "中国人寿",
+      "e-chinalife.com"
+    ],
+    [
+      "中国人保",
+      "picc.com"
+    ],
+    [
+      "中国太保",
+      "cpic.com.cn"
+    ],
+    [
+      "阳光保险",
+      "sinosig.com"
+    ],
+    [
+      "中信证券",
+      "citics.com"
+    ],
+    [
+      "华泰证券",
+      "htsc.com.cn"
+    ],
+    [
+      "国泰君安",
+      "gtja.com"
+    ],
+    [
+      "广发证券",
+      "gf.com.cn"
+    ],
+    [
+      "招商证券",
+      "cmschina.com"
+    ],
+    [
+      "航天科技",
+      "spacechina.com"
+    ],
+    [
+      "航天科工",
+      "casic.com.cn"
+    ],
+    [
+      "航空工业",
+      "avic.com"
+    ],
+    [
+      "中国航发",
+      "aecc.cn"
+    ],
+    [
+      "中国电科",
+      "cetc.com.cn"
+    ],
+    [
+      "中国船舶",
+      "cssc.net.cn"
+    ],
+    [
+      "中国兵器",
+      "norincogroup.com.cn"
+    ],
+    [
+      "万兴科技",
+      "wondershare.cn"
+    ],
+    [
+      "恒生电子",
+      "hundsun.com"
+    ],
+    [
+      "中国邮政",
+      "chinapost.com.cn"
+    ],
+    [
+      "立讯精密",
+      "luxshare-ict.com"
+    ],
+    [
+      "普华永道",
+      "pwc.com"
+    ],
+    [
+      "安克创新",
+      "anker.com"
+    ],
+    [
+      "广电运通",
+      "grgbanking.com"
+    ],
+    [
+      "中国中化",
+      "sinochem.com"
+    ],
+    [
+      "中国五矿",
+      "minmetals.com.cn"
+    ],
+    [
+      "东方航空",
+      "ceair.com"
+    ],
+    [
+      "中国东航",
+      "ceair.com"
+    ],
+    [
+      "南方航空",
+      "csair.cn"
+    ],
+    [
+      "中国南航",
+      "csair.cn"
+    ],
+    [
+      "中国国航",
+      "airchina.com.cn"
+    ],
+    [
+      "中国电子",
+      "cec.com.cn"
+    ],
+    [
+      "中国黄金",
+      "chinagoldgroup.com"
+    ],
+    [
+      "中国化学",
+      "cncec.cn"
+    ],
+    [
+      "中国有研",
+      "grinm.com"
+    ],
+    [
+      "中信集团",
+      "group.citic"
+    ],
+    [
+      "通用技术",
+      "gt.cn"
+    ],
+    [
+      "中国诚通",
+      "cctgroup.com.cn"
+    ],
+    [
+      "中国稀土",
+      "regcc.cn"
+    ],
+    [
+      "中国信达",
+      "cinda.com.cn"
+    ],
+    [
+      "中国太平",
+      "cntaiping.com"
+    ],
+    [
+      "银河证券",
+      "chinastock.com.cn"
+    ],
+    [
+      "中国建科",
+      "cctc.cn"
+    ],
+    [
+      "中煤科工",
+      "ccteg.cn"
+    ],
+    [
+      "中国煤科",
+      "ccteg.cn"
+    ],
+    [
+      "中国中检",
+      "ccic.com"
+    ],
+    [
+      "中国航材",
+      "casc.com.cn"
+    ],
+    [
+      "中国航油",
+      "cnaf.com"
+    ],
+    [
+      "中国安能",
+      "china-an.cn"
+    ],
+    [
+      "中国钢研",
+      "cisri.com.cn"
+    ],
+    [
+      "矿冶集团",
+      "bgrimm.com"
+    ],
+    [
+      "中国国新",
+      "crhc.cn"
+    ],
+    [
+      "中国建材",
+      "cnbm.com.cn"
+    ],
+    [
+      "中国铁路",
+      "china-railway.com.cn"
+    ],
+    [
+      "中国通号",
+      "crsc.cn"
+    ],
+    [
+      "中国西电",
+      "xd.com.cn"
+    ],
+    [
+      "南瑞继保",
+      "nrec.com"
+    ],
+    [
+      "上海电气",
+      "shanghai-electric.com"
+    ],
+    [
+      "东方电气",
+      "dongfang.com"
+    ],
+    [
+      "汽车之家",
+      "autohome.com.cn"
+    ],
+    [
+      "江西铜业",
+      "jxcc.com"
+    ],
+    [
+      "晋能控股",
+      "jnkgjtnews.com"
+    ],
+    [
+      "山东高速",
+      "sdhsg.com"
+    ],
+    [
+      "蜀道集团",
+      "shudaojt.com"
+    ],
+    [
+      "中远海运",
+      "coscoshipping.com"
+    ],
+    [
+      "长电科技",
+      "jcetglobal.com"
+    ],
+    [
+      "通富微电",
+      "tfme.com"
+    ],
+    [
+      "华天科技",
+      "tsht-tech.com"
+    ],
+    [
+      "大族激光",
+      "hanslaser.com"
+    ],
+    [
+      "长光卫星",
+      "charmingglobe.com"
+    ],
+    [
+      "特变电工",
+      "tbea.com"
+    ],
+    [
+      "康龙化成",
+      "pharmaron.com"
+    ],
+    [
+      "金风科技",
+      "goldwind.com"
+    ],
+    [
+      "齐鲁制药",
+      "qilu-pharma.com"
+    ],
+    [
+      "中联重科",
+      "zoomlion.com"
+    ],
+    [
+      "晶科能源",
+      "jinkosolar.com"
+    ],
+    [
+      "天合光能",
+      "trinasolar.com"
+    ],
+    [
+      "锐捷网络",
+      "ruijie.com.cn"
+    ],
+    [
+      "国轩高科",
+      "gotion.com.cn"
+    ],
+    [
+      "信达生物",
+      "innoventbio.com"
+    ],
+    [
+      "德赛西威",
+      "desaysv.com"
+    ],
+    [
+      "先导智能",
+      "leadintelligent.com"
+    ],
+    [
+      "中国重汽",
+      "sinotruk.com"
+    ],
+    [
+      "正浩创新",
+      "ecoflow.com"
+    ],
+    [
+      "蓝箭航天",
+      "landspace.com"
+    ],
+    [
+      "高德红外",
+      "guideir.com"
+    ],
+    [
+      "海天味业",
+      "haitian-food.com"
+    ],
+    [
+      "长飞光纤",
+      "yofc.com"
+    ],
+    [
+      "亿联网络",
+      "yealink.com"
+    ],
+    [
+      "经纬恒润",
+      "hirain.com"
+    ],
+    [
+      "领益智造",
+      "lingyiitech.com"
+    ],
+    [
+      "赣锋锂业",
+      "ganfenglithium.com"
+    ],
+    [
+      "烽火通信",
+      "fiberhome.com"
+    ],
+    [
+      "江淮汽车",
+      "jac.com.cn"
+    ],
+    [
+      "CVTE",
+      "cvte.com"
+    ],
+    [
+      "东方财富",
+      "eastmoney.com"
+    ],
+    [
+      "紫金矿业",
+      "zijinmining.com"
+    ],
+    [
+      "华工科技",
+      "hgtech.com.cn"
+    ],
+    [
+      "石头科技",
+      "roborock.com"
+    ],
+    [
+      "东山精密",
+      "dsbj.com"
+    ],
+    [
+      "深南电路",
+      "scc.com.cn"
+    ],
+    [
+      "生益科技",
+      "syst.com.cn"
+    ],
+    [
+      "药明生物",
+      "wuxibiologics.com"
+    ],
+    [
+      "云南白药",
+      "yunnanbaiyao.com.cn"
+    ],
+    [
+      "沪东中华",
+      "cssc.net.cn"
+    ],
+    [
+      "江南造船",
+      "cssc.net.cn"
+    ],
+    [
+      "霍尼韦尔",
+      "honeywell.com"
+    ],
+    [
+      "联合利华",
+      "unilever.com"
+    ],
+    [
+      "阿斯利康",
+      "astrazeneca.com"
+    ],
+    [
+      "茶颜悦色",
+      "sexytea2013.com"
+    ],
+    [
+      "农夫山泉",
+      "nongfuspring.com"
+    ],
+    [
+      "OPPO",
+      "oppo.com"
+    ],
+    [
+      "vivo",
+      "vivo.com"
+    ],
+    [
+      "ASML",
+      "asml.com"
+    ],
+    [
+      "大华银行",
+      "uobgroup.com"
+    ],
+    [
+      "广船国际",
+      "chinagsi.com"
+    ],
+    [
+      "太原钢铁",
+      "tisco.com.cn"
+    ],
+    [
+      "平高集团",
+      "pinggao.com"
+    ],
+    [
+      "国家管网",
+      "pipechina.com.cn"
+    ],
+    [
+      "岚图汽车",
+      "voyah.com.cn"
+    ],
+    [
+      "智己汽车",
+      "immotors.com"
+    ],
+    [
+      "深蓝汽车",
+      "deepal.com.cn"
+    ],
+    [
+      "广汽埃安",
+      "aion.com.cn"
+    ],
+    [
+      "中信戴卡",
+      "dicastal.com"
+    ],
+    [
+      "上海医药",
+      "sphchina.com"
+    ],
+    [
+      "万家基金",
+      "wjasset.com"
+    ],
+    [
+      "海油工程",
+      "cooec.com.cn"
+    ],
+    [
+      "中国中冶",
+      "mcc.com.cn"
+    ],
+    [
+      "中国铁塔",
+      "china-tower.com"
+    ],
+    [
+      "中国广电",
+      "cbn.cn"
+    ],
+    [
+      "华夏基金",
+      "chinaamc.com"
+    ],
+    [
+      "南方基金",
+      "nffund.com"
+    ],
+    [
+      "广发基金",
+      "gffunds.com.cn"
+    ],
+    [
+      "博时基金",
+      "bosera.com"
+    ],
+    [
+      "嘉实基金",
+      "jsfund.cn"
+    ],
+    [
+      "富国基金",
+      "fullgoal.com.cn"
+    ],
+    [
+      "招商基金",
+      "cmfchina.com"
+    ],
+    [
+      "申万宏源",
+      "swhysc.com"
+    ],
+    [
+      "海通证券",
+      "htsec.com"
+    ],
+    [
+      "国信证券",
+      "guosen.com.cn"
+    ],
+    [
+      "兴业证券",
+      "xyzq.com.cn"
+    ],
+    [
+      "东方证券",
+      "dfzq.com.cn"
+    ],
+    [
+      "光大证券",
+      "ebscn.com"
+    ],
+    [
+      "中泰证券",
+      "zts.com.cn"
+    ],
+    [
+      "浙商银行",
+      "czbank.com"
+    ],
+    [
+      "渤海银行",
+      "cbhb.com.cn"
+    ],
+    [
+      "恒丰银行",
+      "hfbank.com.cn"
+    ],
+    [
+      "杭州银行",
+      "hzbank.com.cn"
+    ],
+    [
+      "南京银行",
+      "njcb.com.cn"
+    ],
+    [
+      "成都银行",
+      "bocd.com.cn"
+    ],
+    [
+      "长沙银行",
+      "cscb.cn"
+    ],
+    [
+      "重庆银行",
+      "cqcbank.com"
+    ],
+    [
+      "徽商银行",
+      "hsbank.com.cn"
+    ],
+    [
+      "全志科技",
+      "allwinnertech.com"
+    ],
+    [
+      "移远通信",
+      "quectel.com"
+    ],
+    [
+      "四维图新",
+      "navinfo.com"
+    ],
+    [
+      "千寻位置",
+      "qxwz.com"
+    ],
+    [
+      "华测检测",
+      "cti-cert.com"
+    ],
+    [
+      "以岭药业",
+      "yiling.cn"
+    ],
+    [
+      "金发科技",
+      "kingfa.com"
+    ],
+    [
+      "北方稀土",
+      "reht.com"
+    ],
+    [
+      "宝丰能源",
+      "baofengenergy.com"
+    ],
+    [
+      "中望软件",
+      "zwsoft.cn"
+    ],
+    [
+      "台达电子",
+      "delta-china.com.cn"
+    ],
+    [
+      "宇视科技",
+      "uniview.com"
+    ],
+    [
+      "康冠科技",
+      "ktc.cn"
+    ],
+    [
+      "海辰储能",
+      "hithium.com"
+    ],
+    [
+      "合盛硅业",
+      "hoshinesilicon.com"
+    ],
+    [
+      "云从科技",
+      "cloudwalk.com"
+    ],
+    [
+      "华中数控",
+      "huazhongcnc.com"
+    ],
+    [
+      "华大智造",
+      "mgi-tech.com"
+    ],
+    [
+      "星河动力",
+      "galactic-energy.cn"
+    ],
+    [
+      "银河航天",
+      "galaxyspace.com.cn"
+    ],
+    [
+      "零一万物",
+      "01.ai"
+    ],
+    [
+      "阶跃星辰",
+      "stepfun.com"
+    ],
+    [
+      "百川智能",
+      "baichuan-ai.com"
+    ],
+    [
+      "面壁智能",
+      "modelbest.cn"
+    ],
+    [
+      "喜马拉雅",
+      "ximalaya.com"
+    ],
+    [
+      "三七互娱",
+      "37wan.net"
+    ],
+    [
+      "完美世界",
+      "pwrd.com"
+    ],
+    [
+      "爱尔眼科",
+      "aierchina.com"
+    ],
+    [
+      "名创优品",
+      "miniso.com"
+    ],
+    [
+      "泡泡玛特",
+      "popmart.com"
+    ],
+    [
+      "霸王茶姬",
+      "chagee.com"
+    ],
+    [
+      "百胜中国",
+      "yumchina.com"
+    ],
+    [
+      "大众汽车",
+      "vw.com.cn"
+    ],
+    [
+      "阿迪达斯",
+      "adidas.com.cn"
+    ],
+    [
+      "安川电机",
+      "yaskawa.com.cn"
+    ],
+    [
+      "卡特彼勒",
+      "caterpillar.com"
+    ],
+    [
+      "是德科技",
+      "keysight.com"
+    ],
+    [
+      "拼多多",
+      "pinduoduo.com"
+    ],
+    [
+      "小红书",
+      "xiaohongshu.com"
+    ],
+    [
+      "米哈游",
+      "mihoyo.com"
+    ],
+    [
+      "深信服",
+      "sangfor.com.cn"
+    ],
+    [
+      "比亚迪",
+      "byd.com"
+    ],
+    [
+      "赛力斯",
+      "seres.cn"
+    ],
+    [
+      "特斯拉",
+      "tesla.com"
+    ],
+    [
+      "欣旺达",
+      "sunwoda.com"
+    ],
+    [
+      "寒武纪",
+      "cambricon.com"
+    ],
+    [
+      "英伟达",
+      "nvidia.com"
+    ],
+    [
+      "英特尔",
+      "intel.com"
+    ],
+    [
+      "亚马逊",
+      "amazon.com"
+    ],
+    [
+      "西门子",
+      "siemens.com"
+    ],
+    [
+      "京东方",
+      "boe.com"
+    ],
+    [
+      "中石油",
+      "cnpc.com.cn"
+    ],
+    [
+      "中石化",
+      "sinopecgroup.com"
+    ],
+    [
+      "中海油",
+      "cnooc.com.cn"
+    ],
+    [
+      "中广核",
+      "cgnpc.com.cn"
+    ],
+    [
+      "中铁建",
+      "crcc.cn"
+    ],
+    [
+      "太平洋",
+      "cpic.com.cn"
+    ],
+    [
+      "中电科",
+      "cetc.com.cn"
+    ],
+    [
+      "新东方",
+      "xdf.cn"
+    ],
+    [
+      "好未来",
+      "100tal.com"
+    ],
+    [
+      "奇安信",
+      "qianxin.com"
+    ],
+    [
+      "毕马威",
+      "kpmg.com"
+    ],
+    [
+      "莉莉丝",
+      "lilith.com"
+    ],
+    [
+      "珀莱雅",
+      "proya.com"
+    ],
+    [
+      "万物云",
+      "onewo.com"
+    ],
+    [
+      "华润微",
+      "crmicro.com"
+    ],
+    [
+      "招商局",
+      "cmhk.com"
+    ],
+    [
+      "联发科",
+      "mediatek.com"
+    ],
+    [
+      "台积电",
+      "tsmc.com"
+    ],
+    [
+      "爱立信",
+      "ericsson.com"
+    ],
+    [
+      "新华三",
+      "h3c.com"
+    ],
+    [
+      "埃斯顿",
+      "estun.com"
+    ],
+    [
+      "和利时",
+      "hollysys.com"
+    ],
+    [
+      "欧菲光",
+      "ofilm.com"
+    ],
+    [
+      "极智嘉",
+      "geekplus.com"
+    ],
+    [
+      "同花顺",
+      "10jqka.com.cn"
+    ],
+    [
+      "科沃斯",
+      "ecovacs.cn"
+    ],
+    [
+      "施耐德",
+      "se.com"
+    ],
+    [
+      "飞利浦",
+      "philips.com"
+    ],
+    [
+      "欧莱雅",
+      "loreal.com"
+    ],
+    [
+      "赛诺菲",
+      "sanofi.com"
+    ],
+    [
+      "默沙东",
+      "msd.com"
+    ],
+    [
+      "埃森哲",
+      "accenture.com"
+    ],
+    [
+      "法雷奥",
+      "valeo.com"
+    ],
+    [
+      "采埃孚",
+      "zf.com"
+    ],
+    [
+      "AMD",
+      "amd.com"
+    ],
+    [
+      "学而思",
+      "100tal.com"
+    ],
+    [
+      "中化学",
+      "cncec.cn"
+    ],
+    [
+      "中科院",
+      "cas.cn"
+    ],
+    [
+      "阿维塔",
+      "avatr.com"
+    ],
+    [
+      "易方达",
+      "efunds.com.cn"
+    ],
+    [
+      "汇添富",
+      "99fund.com"
+    ],
+    [
+      "瑞芯微",
+      "rock-chips.com"
+    ],
+    [
+      "超聚变",
+      "xfusion.com"
+    ],
+    [
+      "优必选",
+      "ubtrobot.com"
+    ],
+    [
+      "特来电",
+      "teld.cn"
+    ],
+    [
+      "亿咖通",
+      "ecarxgroup.com"
+    ],
+    [
+      "去哪儿",
+      "qunar.com"
+    ],
+    [
+      "西山居",
+      "seasungames.com"
+    ],
+    [
+      "大参林",
+      "dslyy.com"
+    ],
+    [
+      "波司登",
+      "bosideng.com"
+    ],
+    [
+      "海底捞",
+      "haidilao.com"
+    ],
+    [
+      "星巴克",
+      "starbucks.com.cn"
+    ],
+    [
+      "麦当劳",
+      "mcdonalds.com.cn"
+    ],
+    [
+      "迪卡侬",
+      "decathlon.com.cn"
+    ],
+    [
+      "优衣库",
+      "uniqlo.cn"
+    ],
+    [
+      "欧姆龙",
+      "omron.com.cn"
+    ],
+    [
+      "发那科",
+      "shanghai-fanuc.com.cn"
+    ],
+    [
+      "康明斯",
+      "cummins.com.cn"
+    ],
+    [
+      "米其林",
+      "michelin.com.cn"
+    ],
+    [
+      "巴斯夫",
+      "basf.com"
+    ],
+    [
+      "美敦力",
+      "medtronic.com"
+    ],
+    [
+      "丹纳赫",
+      "danaher.com"
+    ],
+    [
+      "赛默飞",
+      "thermofisher.com"
+    ],
+    [
+      "安捷伦",
+      "agilent.com"
+    ],
+    [
+      "华为",
+      "huawei.com"
+    ],
+    [
+      "腾讯",
+      "tencent.com"
+    ],
+    [
+      "抖音",
+      "bytedance.com"
+    ],
+    [
+      "阿里",
+      "alibaba.com"
+    ],
+    [
+      "淘宝",
+      "taobao.com"
+    ],
+    [
+      "蚂蚁",
+      "antgroup.com"
+    ],
+    [
+      "美团",
+      "meituan.com"
+    ],
+    [
+      "百度",
+      "baidu.com"
+    ],
+    [
+      "京东",
+      "jd.com"
+    ],
+    [
+      "网易",
+      "163.com"
+    ],
+    [
+      "小米",
+      "mi.com"
+    ],
+    [
+      "快手",
+      "kuaishou.com"
+    ],
+    [
+      "携程",
+      "ctrip.com"
+    ],
+    [
+      "得物",
+      "dewu.com"
+    ],
+    [
+      "大疆",
+      "dji.com"
+    ],
+    [
+      "影石",
+      "insta360.com"
+    ],
+    [
+      "蔚来",
+      "nio.com"
+    ],
+    [
+      "小鹏",
+      "xiaopeng.com"
+    ],
+    [
+      "零跑",
+      "leapmotor.com"
+    ],
+    [
+      "吉利",
+      "geely.com"
+    ],
+    [
+      "奇瑞",
+      "chery.cn"
+    ],
+    [
+      "上汽",
+      "saicmotor.com"
+    ],
+    [
+      "广汽",
+      "gac.com.cn"
+    ],
+    [
+      "一汽",
+      "faw.com.cn"
+    ],
+    [
+      "华虹",
+      "huahonggrace.com"
+    ],
+    [
+      "中微",
+      "amec-inc.com"
+    ],
+    [
+      "高通",
+      "qualcomm.com"
+    ],
+    [
+      "苹果",
+      "apple.com"
+    ],
+    [
+      "微软",
+      "microsoft.com"
+    ],
+    [
+      "博世",
+      "bosch.com"
+    ],
+    [
+      "索尼",
+      "sony.com"
+    ],
+    [
+      "三星",
+      "samsung.com"
+    ],
+    [
+      "荣耀",
+      "honor.com"
+    ],
+    [
+      "三一",
+      "sanygroup.com"
+    ],
+    [
+      "徐工",
+      "xcmg.com"
+    ],
+    [
+      "美的",
+      "midea.com"
+    ],
+    [
+      "海尔",
+      "haier.com"
+    ],
+    [
+      "海信",
+      "hisense.com"
+    ],
+    [
+      "格力",
+      "gree.com"
+    ],
+    [
+      "迈瑞",
+      "mindray.com"
+    ],
+    [
+      "联影",
+      "united-imaging.com"
+    ],
+    [
+      "恒瑞",
+      "hengrui.com"
+    ],
+    [
+      "中车",
+      "crrcgc.cc"
+    ],
+    [
+      "国网",
+      "sgcc.com.cn"
+    ],
+    [
+      "南网",
+      "csg.cn"
+    ],
+    [
+      "中烟",
+      "tobacco.gov.cn"
+    ],
+    [
+      "中核",
+      "cnnc.com.cn"
+    ],
+    [
+      "华能",
+      "chng.com.cn"
+    ],
+    [
+      "三峡",
+      "ctg.com.cn"
+    ],
+    [
+      "中建",
+      "cscec.com"
+    ],
+    [
+      "中铁",
+      "crecg.com"
+    ],
+    [
+      "中交",
+      "ccccltd.cn"
+    ],
+    [
+      "平安",
+      "pingan.com"
+    ],
+    [
+      "泰康",
+      "taikang.com"
+    ],
+    [
+      "中金",
+      "cicc.com"
+    ],
+    [
+      "中船",
+      "cssc.net.cn"
+    ],
+    [
+      "顺丰",
+      "sf-express.com"
+    ],
+    [
+      "联想",
+      "lenovo.com"
+    ],
+    [
+      "滴滴",
+      "didiglobal.com"
+    ],
+    [
+      "商汤",
+      "sensetime.com"
+    ],
+    [
+      "高途",
+      "gaotu.cn"
+    ],
+    [
+      "浪潮",
+      "inspur.com"
+    ],
+    [
+      "用友",
+      "yonyou.com"
+    ],
+    [
+      "金蝶",
+      "kingdee.com"
+    ],
+    [
+      "宝武",
+      "baowugroup.com"
+    ],
+    [
+      "中铝",
+      "chinalco.com.cn"
+    ],
+    [
+      "歌尔",
+      "goertek.com"
+    ],
+    [
+      "传音",
+      "transsion.com"
+    ],
+    [
+      "德勤",
+      "deloitte.com"
+    ],
+    [
+      "安永",
+      "ey.com"
+    ],
+    [
+      "中粮",
+      "cofco.com"
+    ],
+    [
+      "中化",
+      "sinochem.com"
+    ],
+    [
+      "保利",
+      "poly.com.cn"
+    ],
+    [
+      "五矿",
+      "minmetals.com.cn"
+    ],
+    [
+      "鞍钢",
+      "ansteel.cn"
+    ],
+    [
+      "兵装",
+      "csgc.com.cn"
+    ],
+    [
+      "中煤",
+      "chinacoal.com"
+    ],
+    [
+      "华润",
+      "crc.com.cn"
+    ],
+    [
+      "国药",
+      "sinopharm.com"
+    ],
+    [
+      "国机",
+      "sinomach.com.cn"
+    ],
+    [
+      "许继",
+      "xjgc.com"
+    ],
+    [
+      "南瑞",
+      "narigroup.com"
+    ],
+    [
+      "宇通",
+      "yutong.com"
+    ],
+    [
+      "包钢",
+      "baoganggf.com"
+    ],
+    [
+      "河钢",
+      "hbisco.com"
+    ],
+    [
+      "首钢",
+      "shougang.com.cn"
+    ],
+    [
+      "长虹",
+      "changhong.com"
+    ],
+    [
+      "中兴",
+      "zte.com.cn"
+    ],
+    [
+      "潍柴",
+      "weichaipower.com"
+    ],
+    [
+      "远景",
+      "envision-group.com"
+    ],
+    [
+      "公牛",
+      "gongniu.cn"
+    ],
+    [
+      "伊利",
+      "yili.com"
+    ],
+    [
+      "蒙牛",
+      "mengniu.com.cn"
+    ],
+    [
+      "隆基",
+      "longi.com"
+    ],
+    [
+      "舜宇",
+      "sunnyoptical.com"
+    ],
+    [
+      "韶音",
+      "shokz.com.cn"
+    ],
+    [
+      "江铃",
+      "jmc.com.cn"
+    ],
+    [
+      "豪迈",
+      "himile.com"
+    ],
+    [
+      "正泰",
+      "chint.net"
+    ],
+    [
+      "石药",
+      "cspc.com.hk"
+    ],
+    [
+      "牧原",
+      "muyuanfoods.com"
+    ],
+    [
+      "苏宁",
+      "suning.cn"
+    ],
+    [
+      "亨通",
+      "hengtonggroup.com"
+    ],
+    [
+      "雀巢",
+      "nestle.com"
+    ],
+    [
+      "宝洁",
+      "pg.com"
+    ],
+    [
+      "视源",
+      "cvte.com"
+    ],
+    [
+      "叠纸",
+      "papegames.com"
+    ],
+    [
+      "鹰角",
+      "hypergryph.com"
+    ],
+    [
+      "库洛",
+      "kurogames.com"
+    ],
+    [
+      "拓竹",
+      "bambulab.com"
+    ],
+    [
+      "追觅",
+      "dreame.tech"
+    ],
+    [
+      "九号",
+      "ninebot.com"
+    ],
+    [
+      "华勤",
+      "huaqin.com"
+    ],
+    [
+      "闻泰",
+      "wingtech.com"
+    ],
+    [
+      "希音",
+      "shein.com"
+    ],
+    [
+      "卓驭",
+      "zyt.com"
+    ],
+    [
+      "强生",
+      "jnj.com"
+    ],
+    [
+      "辉瑞",
+      "pfizer.com"
+    ],
+    [
+      "诺华",
+      "novartis.com"
+    ],
+    [
+      "罗氏",
+      "roche.com"
+    ],
+    [
+      "礼来",
+      "lilly.com"
+    ],
+    [
+      "电装",
+      "denso.com"
+    ],
+    [
+      "瑞幸",
+      "lkcoffee.com"
+    ],
+    [
+      "虾皮",
+      "shopee.com"
+    ],
+    [
+      "华电",
+      "chd.com.cn"
+    ],
+    [
+      "高德",
+      "amap.com"
+    ],
+    [
+      "菜鸟",
+      "cainiao.com"
+    ],
+    [
+      "盒马",
+      "freshippo.com"
+    ],
+    [
+      "优酷",
+      "youku.com"
+    ],
+    [
+      "极氪",
+      "zeekrlife.com"
+    ],
+    [
+      "中冶",
+      "mcc.com.cn"
+    ],
+    [
+      "友邦",
+      "aia.com.cn"
+    ],
+    [
+      "飞腾",
+      "phytium.com.cn"
+    ],
+    [
+      "柳工",
+      "liugong.com"
+    ],
+    [
+      "极兔",
+      "jtexpress.cn"
+    ],
+    [
+      "延锋",
+      "yanfeng.com"
+    ],
+    [
+      "沈鼓",
+      "shengu.com.cn"
+    ],
+    [
+      "乐鑫",
+      "espressif.com"
+    ],
+    [
+      "哈啰",
+      "hello-inc.com"
+    ],
+    [
+      "同程",
+      "ly.com"
+    ],
+    [
+      "安踏",
+      "anta.com"
+    ],
+    [
+      "李宁",
+      "lining.com"
+    ],
+    [
+      "古茗",
+      "gumingnc.com"
+    ],
+    [
+      "喜茶",
+      "heytea.com"
+    ],
+    [
+      "宝马",
+      "bmw.com.cn"
+    ],
+    [
+      "奔驰",
+      "mercedes-benz.com.cn"
+    ],
+    [
+      "丰田",
+      "toyota.com.cn"
+    ],
+    [
+      "本田",
+      "honda.com.cn"
+    ],
+    [
+      "宜家",
+      "ikea.cn"
+    ],
+    [
+      "耐克",
+      "nike.com"
+    ],
+    [
+      "库卡",
+      "kuka.com"
+    ],
+    [
+      "拜耳",
+      "bayer.com.cn"
+    ],
+    [
+      "雅培",
+      "abbott.com.cn"
+    ],
+    [
+      "蔡司",
+      "zeiss.com.cn"
+    ],
+    [
+      "泰克",
+      "tek.com"
+    ]
   ],
   "blockedHosts": [
     "qq.com",
@@ -532,6 +3027,41 @@
     "bilibili.com",
     "weibo.com",
     "163.com",
-    "sohu.com"
+    "sohu.com",
+    "ajinga.com",
+    "ihr360.com",
+    "jsjform.com",
+    "jsj.top",
+    "oraclecloud.com",
+    "tupu360.com",
+    "moseeker.com",
+    "zhipin.com",
+    "xinrenxinshi.com",
+    "weixinbridge.com",
+    "cqbys.com",
+    "cqrc.net",
+    "cdrchr.cn",
+    "ybgqzp.com",
+    "fzrsrc.cn",
+    "bsurl.cn",
+    "qr61.cn",
+    "jiandaoyun.com",
+    "dingtalkoxm.com",
+    "dingtalkcloud.com",
+    "duomian.com",
+    "hcmcloud.cn",
+    "mikecrm.com",
+    "gllue.com",
+    "wtturl.cn",
+    "hire66.com",
+    "ebdan.net",
+    "pinpin.com",
+    "jxrcrsksta.com",
+    "ybrc128.com",
+    "chsi.com.cn",
+    "91wllm.cn",
+    "goworkla.cn",
+    "f.wps.cn",
+    "mohrss.gov.cn"
   ]
 }

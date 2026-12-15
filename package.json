@@ -10,7 +10,8 @@
     "preview": "vite preview",
     "start": "node server/index.mjs",
     "import:jobs": "python3 scripts/import-jobs-xlsx.py",
-    "sync:logos": "node scripts/sync-company-logos.mjs"
+    "sync:logos": "node --use-env-proxy scripts/sync-company-logos.mjs",
+    "sync:beisen": "node scripts/sync-beisen-logos.mjs"
   },
   "dependencies": {
     "lucide-react": "^0.511.0",

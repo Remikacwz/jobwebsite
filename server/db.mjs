@@ -149,6 +149,25 @@ export const companyById = new Map();
 export const companyByNorm = new Map();
 export const aliasesByCompanyId = new Map();
 
+export function getParentInfo(masterRow) {
+  if (!masterRow?.parent_id) return { parent_company: '', parent_official_site: '' };
+  const visited = new Set([masterRow.id]);
+  let curr = companyById.get(masterRow.parent_id);
+  let firstName = '';
+  for (let depth = 0; depth < 4 && curr && !visited.has(curr.id); depth++) {
+    visited.add(curr.id);
+    if (!firstName) firstName = curr.short_name || curr.canonical_name || '';
+    if (curr.official_site && curr.official_site.trim()) {
+      return {
+        parent_company: curr.short_name || curr.canonical_name || firstName,
+        parent_official_site: curr.official_site.trim(),
+      };
+    }
+    curr = curr.parent_id ? companyById.get(curr.parent_id) : null;
+  }
+  return { parent_company: firstName, parent_official_site: '' };
+}
+
 for (const row of companyMasterRows) {
   companyById.set(row.id, row);
   const n1 = normalizeCompanyName(row.canonical_name);

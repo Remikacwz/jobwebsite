@@ -14,27 +14,50 @@ const JOBS_DB = path.join(ROOT, 'data', 'jobs_2027.db');
 
 fs.mkdirSync(LOGOS_DIR, { recursive: true });
 
+const args = process.argv.slice(2);
+const priorityOnly = args.includes('--priority-only');
+const fastOnly = args.includes('--fast');
+const directOnly = args.includes('--direct-only');
+const concIdx = args.indexOf('--concurrency');
+const CONCURRENCY = concIdx >= 0 ? Math.max(4, Number(args[concIdx + 1]) || 24) : 24;
+
 const domainConfig = JSON.parse(fs.readFileSync(DOMAINS_JSON, 'utf8'));
 const blockedSet = new Set(domainConfig.blockedHosts || []);
+const MULTI_TLDS = new Set([
+  'com.cn',
+  'org.cn',
+  'gov.cn',
+  'net.cn',
+  'ac.cn',
+  'edu.cn',
+  'co.jp',
+  'co.uk',
+  'com.hk',
+  'com.tw',
+]);
 
-function cleanRootDomain(raw) {
+function cleanRootDomain(raw, { allowBlocked = false, allowEduGov = false } = {}) {
   if (!raw) return '';
   let s = String(raw).trim();
   if (!s) return '';
-  if (!/^https?:\/\//i.test(s)) s = `https://${s}`;
+  if (!/^https?:\/\//i.test(s)) {
+    if (!s.includes('.') || /\s/.test(s)) return '';
+    s = `https://${s}`;
+  }
   try {
     const u = new URL(s);
     const host = u.hostname.toLowerCase().replace(/^www\./, '');
     if (!host || !host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return '';
-    // Keep second-level .com.cn / .org.cn / .gov.cn / .net.cn / .ac.cn / .edu.cn
+    if (!/^[a-z0-9.-]+$/.test(host)) return '';
     const parts = host.split('.');
-    const multiTlds = new Set(['com.cn', 'org.cn', 'gov.cn', 'net.cn', 'ac.cn', 'edu.cn', 'co.jp', 'co.uk', 'com.hk', 'com.tw']);
     const last2 = parts.slice(-2).join('.');
     let root = last2;
-    if (multiTlds.has(last2) && parts.length >= 3) {
+    if (MULTI_TLDS.has(last2) && parts.length >= 3) {
       root = parts.slice(-3).join('.');
     }
-    if (blockedSet.has(host) || blockedSet.has(root)) return '';
+    if (!allowBlocked && (blockedSet.has(host) || blockedSet.has(root))) return '';
+    if (!allowEduGov && (root.endsWith('.edu.cn') || root.endsWith('.gov.cn'))) return '';
+    if (['qq.com', 'weixin.qq.com', 'wjx.cn'].includes(root)) return '';
     return root;
   } catch {
     return '';
@@ -55,6 +78,8 @@ function detectImage(buf, contentType = '') {
     const w = buf.readUInt32BE(16);
     const h = buf.readUInt32BE(20);
     if (w < 16 || h < 16 || w > 4096 || h > 4096) return null;
+    // Reject extremely wide banners (aspect ratio > 4:1)
+    if (w / h > 4 || h / w > 4) return null;
     return { ext: 'png', width: w, height: h, quality: w >= 64 ? 4 : w >= 32 ? 3 : 1 };
   }
   // JPEG
@@ -79,17 +104,19 @@ function detectImage(buf, contentType = '') {
     return { ext: 'ico', width: maxW, height: maxW, quality: maxW >= 64 ? 4 : maxW >= 32 ? 3 : 1 };
   }
   // SVG
-  const headStr = buf.subarray(0, 400).toString('utf8').trim();
+  const headStr = buf.subarray(0, 500).toString('utf8').trim();
   if (headStr.includes('<svg') && !headStr.toLowerCase().includes('<html')) {
+    // Reject tiny auto-generated single-letter SVG placeholders from favicon.im (<450 bytes with <text>)
+    if (buf.length < 450 && headStr.includes('<text')) return null;
     return { ext: 'svg', width: 128, height: 128, quality: 5 };
   }
   return null;
 }
 
 const UA =
-  'Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
+  'Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36';
 
-async function fetchBuf(url, timeoutMs = 6000) {
+async function fetchBuf(url, timeoutMs = 5000) {
   const ctrl = new AbortController();
   const timer = setTimeout(() => ctrl.abort(), timeoutMs);
   try {
@@ -103,7 +130,7 @@ async function fetchBuf(url, timeoutMs = 6000) {
     });
     if (!res.ok) return null;
     const ab = await res.arrayBuffer();
-    if (ab.byteLength > 1024 * 600) return null; // skip >600KB giant banners
+    if (ab.byteLength > 1024 * 600 || ab.byteLength < 48) return null;
     return { buf: Buffer.from(ab), ct: res.headers.get('content-type') || '', finalUrl: res.url };
   } catch {
     return null;
@@ -112,12 +139,12 @@ async function fetchBuf(url, timeoutMs = 6000) {
   }
 }
 
-async function fetchDirectSiteIcons(domain) {
-  const urlsToTry = [`https://www.${domain}/`, `https://${domain}/`];
+async function fetchDirectSiteIcons(domain, includeHeaderLogo = false) {
+  const urlsToTry = [`https://www.${domain}/`, `https://${domain}/`, `http://www.${domain}/`];
   const candidates = [];
   for (const pageUrl of urlsToTry) {
     const ctrl = new AbortController();
-    const timer = setTimeout(() => ctrl.abort(), 5000);
+    const timer = setTimeout(() => ctrl.abort(), 4500);
     try {
       const res = await fetch(pageUrl, {
         signal: ctrl.signal,
@@ -125,7 +152,7 @@ async function fetchDirectSiteIcons(domain) {
         headers: { 'User-Agent': UA, Accept: 'text/html,*/*' },
       });
       if (!res.ok) continue;
-      const html = (await res.text()).slice(0, 32000);
+      const html = (await res.text()).slice(0, 48000);
       const baseUrl = res.url || pageUrl;
       const linkRegex = /<link\b[^>]*>/gi;
       let m;
@@ -147,6 +174,24 @@ async function fetchDirectSiteIcons(domain) {
           // ignore bad url
         }
       }
+      if (includeHeaderLogo && candidates.length === 0) {
+        const imgRegex = /<img\b[^>]*>/gi;
+        while ((m = imgRegex.exec(html))) {
+          const tag = m[0];
+          const srcMatch = tag.match(/\bsrc\s*=\s*["']([^"']+)["']/i);
+          if (!srcMatch) continue;
+          const src = srcMatch[1].trim();
+          if (!src || src.startsWith('data:')) continue;
+          if (/logo|brand|emblem|icon/i.test(tag) && /\.(png|svg|webp|jpg|jpeg)(\?|$)/i.test(src)) {
+            try {
+              const abs = new URL(src, baseUrl).toString();
+              candidates.push({ url: abs, score: 5 });
+            } catch {
+              // ignore
+            }
+          }
+        }
+      }
       if (candidates.length > 0) break;
     } catch {
       // ignore timeout
@@ -154,9 +199,9 @@ async function fetchDirectSiteIcons(domain) {
       clearTimeout(timer);
     }
   }
-  candidates.push({ url: `https://www.${domain}/apple-touch-icon.png`, score: 6 });
   candidates.push({ url: `https://www.${domain}/favicon.ico`, score: 3 });
   candidates.push({ url: `https://${domain}/favicon.ico`, score: 2 });
+  candidates.push({ url: `http://www.${domain}/favicon.ico`, score: 1 });
 
   const dedup = [];
   const seen = new Set();
@@ -166,135 +211,90 @@ async function fetchDirectSiteIcons(domain) {
       dedup.push(c.url);
     }
   }
-  return dedup.slice(0, 6);
+  return dedup.slice(0, 5);
 }
 
-// Collect target domains
-const domainSet = new Set();
-for (const d of Object.values(domainConfig.exact || {})) domainSet.add(d);
-for (const [, d] of domainConfig.prefix || []) domainSet.add(d);
+// Collect target domains in priority order
+const prioritySet = new Set();
+const secondarySet = new Set();
 
-// Also gather top corporate domains from jobs_2027 latest/urgent & flagship index.db
-if (fs.existsSync(JOBS_DB)) {
-  const jdb = new DatabaseSync(JOBS_DB);
-  const rows = jdb
-    .prepare(
-      `SELECT apply_url, source_url FROM jobs_2027
-       WHERE is_urgent = 1 OR is_latest = 1
-       ORDER BY publish_date DESC LIMIT 220`
-    )
-    .all();
-  for (const r of rows) {
-    const d1 = cleanRootDomain(r.apply_url);
-    if (d1) domainSet.add(d1);
+for (const d of Object.values(domainConfig.exact || {})) {
+  const clean = cleanRootDomain(d, { allowBlocked: true, allowEduGov: true });
+  if (clean) prioritySet.add(clean);
+}
+for (const [, d] of domainConfig.prefix || []) {
+  const clean = cleanRootDomain(d, { allowBlocked: true, allowEduGov: true });
+  if (clean) prioritySet.add(clean);
+}
+
+if (!priorityOnly) {
+  if (fs.existsSync(INDEX_DB)) {
+    const idb = new DatabaseSync(INDEX_DB);
+    const rows = idb
+      .prepare(
+        `SELECT official_site FROM company_master
+         WHERE official_site IS NOT NULL AND LENGTH(TRIM(official_site)) > 0`
+      )
+      .all();
+    for (const r of rows) {
+      const d = cleanRootDomain(r.official_site, { allowBlocked: false, allowEduGov: true });
+      if (d && !prioritySet.has(d)) secondarySet.add(d);
+    }
+    idb.close();
   }
-  jdb.close();
-}
 
-if (fs.existsSync(INDEX_DB)) {
-  const idb = new DatabaseSync(INDEX_DB);
-  const rows = idb
-    .prepare(
-      `SELECT official_site FROM company_master
-       WHERE official_site IS NOT NULL AND official_site != ''
-       LIMIT 160`
-    )
-    .all();
-  for (const r of rows) {
-    const d = cleanRootDomain(r.official_site);
-    if (d) domainSet.add(d);
+  if (fs.existsSync(JOBS_DB)) {
+    const jdb = new DatabaseSync(JOBS_DB);
+    const rows = jdb
+      .prepare(`SELECT apply_url, source_url FROM jobs_2027`)
+      .all();
+    for (const r of rows) {
+      const d1 = cleanRootDomain(r.apply_url, { allowBlocked: false, allowEduGov: false });
+      if (d1 && !prioritySet.has(d1)) secondarySet.add(d1);
+      const d2 = cleanRootDomain(r.source_url, { allowBlocked: false, allowEduGov: false });
+      if (d2 && !prioritySet.has(d2)) secondarySet.add(d2);
+    }
+    jdb.close();
   }
-  idb.close();
 }
 
-const domains = Array.from(domainSet).filter(Boolean);
-console.log(`Target domains to sync: ${domains.length}`);
+const domains = [...prioritySet, ...secondarySet];
+console.log(
+  `Target domains to sync: ${domains.length} (priority curated: ${prioritySet.size}, master+jobs: ${secondarySet.size}, concurrency: ${CONCURRENCY})`
+);
 
-// Fingerprint generic default globe hashes from providers
+// Fingerprint generic placeholder hashes from all providers
 const placeholderHashes = new Set();
 async function probePlaceholders() {
-  const bogus = 'nonexistent-domain-xyz-99999.invalid';
-  const probes = [
+  const bogusDomains = [
+    'nonexistent-domain-xyz-99999.invalid',
+    'definitely-not-real-abc-88888.example',
+  ];
+  const probes = bogusDomains.flatMap((bogus) => [
+    `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://www.${bogus}&size=128`,
     `https://www.google.com/s2/favicons?domain=${bogus}&sz=128`,
     `https://www.google.com/s2/favicons?domain=${bogus}&sz=64`,
+    `https://favicon.yandex.net/favicon/v2/https://www.${bogus}?size=120&stub=1`,
     `https://icons.duckduckgo.com/ip3/${bogus}.ico`,
     `https://favicon.im/${bogus}?larger=true`,
-  ];
-  for (const url of probes) {
-    const res = await fetchBuf(url, 4000);
-    if (res?.buf) {
-      placeholderHashes.add(sha256(res.buf));
-    }
-  }
+  ]);
+  await Promise.all(
+    probes.map(async (url) => {
+      const res = await fetchBuf(url, 4500);
+      if (res?.buf) {
+        placeholderHashes.add(sha256(res.buf));
+      }
+    })
+  );
   console.log(`Recorded ${placeholderHashes.size} provider placeholder hashes.`);
 }
 
-async function resolveDomainLogo(domain) {
-  // Check existing file on disk first
-  for (const ext of ['svg', 'png', 'webp', 'ico', 'jpg']) {
+function findExistingOnDisk(domain) {
+  for (const ext of ['svg', 'png', 'webp', 'ico', 'jpg', 'gif']) {
     const existing = path.join(LOGOS_DIR, `${domain}.${ext}`);
     if (fs.existsSync(existing) && fs.statSync(existing).size > 60) {
       return `/logos/${domain}.${ext}`;
     }
-  }
-
-  let best = null; // { buf, ext, quality, width }
-
-  // 1. Try Google S2 128px (fastest + very high coverage for both CN & Global)
-  const g128 = await fetchBuf(`https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`, 5500);
-  if (g128?.buf && !placeholderHashes.has(sha256(g128.buf))) {
-    const info = detectImage(g128.buf, g128.ct);
-    if (info && info.width >= 32) {
-      best = { buf: g128.buf, ...info };
-      if (info.width >= 64) {
-        return saveLogo(domain, best);
-      }
-    }
-  }
-
-  // 2. Try favicon.im (often returns larger apple-touch-icon)
-  const fim = await fetchBuf(`https://favicon.im/${encodeURIComponent(domain)}?larger=true`, 5500);
-  if (fim?.buf && !placeholderHashes.has(sha256(fim.buf))) {
-    const info = detectImage(fim.buf, fim.ct);
-    if (info && (!best || info.width > best.width)) {
-      best = { buf: fim.buf, ...info };
-      if (info.width >= 64) {
-        return saveLogo(domain, best);
-      }
-    }
-  }
-
-  // 3. Try direct corporate site HTML icon tags & /favicon.ico (crucial for .cn / SOE portals!)
-  const directUrls = await fetchDirectSiteIcons(domain);
-  for (const u of directUrls) {
-    const res = await fetchBuf(u, 4500);
-    if (!res?.buf) continue;
-    const info = detectImage(res.buf, res.ct);
-    if (info && (!best || info.quality > best.quality || info.width > best.width)) {
-      best = { buf: res.buf, ...info };
-      if (info.quality >= 4) {
-        return saveLogo(domain, best);
-      }
-    }
-  }
-
-  // 4. Fallback to DuckDuckGo icon
-  if (!best) {
-    const ddg = await fetchBuf(`https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`, 4500);
-    if (ddg?.buf && !placeholderHashes.has(sha256(ddg.buf))) {
-      const info = detectImage(ddg.buf, ddg.ct);
-      if (info) best = { buf: ddg.buf, ...info };
-    }
-  }
-
-  // 5. Fallback to non-placeholder Google 16px+ if nothing bigger found
-  if (!best && g128?.buf && !placeholderHashes.has(sha256(g128.buf))) {
-    const info = detectImage(g128.buf, g128.ct);
-    if (info) best = { buf: g128.buf, ...info };
-  }
-
-  if (best) {
-    return saveLogo(domain, best);
   }
   return null;
 }
@@ -305,40 +305,158 @@ function saveLogo(domain, item) {
   return `/logos/${fileName}`;
 }
 
+function consider(best, res) {
+  if (!res?.buf) return best;
+  if (placeholderHashes.has(sha256(res.buf))) return best;
+  const info = detectImage(res.buf, res.ct);
+  if (!info) return best;
+  if (!best || info.quality > best.quality || (info.quality === best.quality && info.width > best.width)) {
+    return { buf: res.buf, ...info };
+  }
+  return best;
+}
+
+async function resolveDomainLogo(domain, isPriority) {
+  const existing = findExistingOnDisk(domain);
+  if (existing) return existing;
+
+  let best = null;
+
+  if (directOnly) {
+    const directUrls = await fetchDirectSiteIcons(domain, true);
+    for (const u of directUrls) {
+      const res = await fetchBuf(u, 4500);
+      best = consider(best, res);
+      if (best && best.quality >= 4) return saveLogo(domain, best);
+    }
+    return best ? saveLogo(domain, best) : null;
+  }
+
+  // 1. Google gstatic faviconV2 (highest hit rate & fastest)
+  const gs1 = await fetchBuf(
+    `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://www.${encodeURIComponent(domain)}&size=128`,
+    4500
+  );
+  best = consider(best, gs1);
+  if (best && best.width >= 48) return saveLogo(domain, best);
+
+  if (!best) {
+    const gs2 = await fetchBuf(
+      `https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${encodeURIComponent(domain)}&size=128`,
+      4000
+    );
+    best = consider(best, gs2);
+    if (best && best.width >= 48) return saveLogo(domain, best);
+  }
+
+  // 2. Yandex favicon v2 (excellent coverage for Chinese .cn / SOE portals)
+  const yx = await fetchBuf(
+    `https://favicon.yandex.net/favicon/v2/https://www.${encodeURIComponent(domain)}?size=120&stub=1`,
+    4500
+  );
+  best = consider(best, yx);
+  if (best && best.width >= 48) return saveLogo(domain, best);
+
+  // 3. Google S2 128px fallback
+  if (!best || best.width < 32) {
+    const g128 = await fetchBuf(
+      `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
+      4000
+    );
+    best = consider(best, g128);
+    if (best && best.width >= 48) return saveLogo(domain, best);
+  }
+
+  // 4. DuckDuckGo IP3 icon
+  if (!best || best.width < 32) {
+    const ddg = await fetchBuf(
+      `https://icons.duckduckgo.com/ip3/${encodeURIComponent(domain)}.ico`,
+      4000
+    );
+    best = consider(best, ddg);
+    if (best && best.width >= 32) return saveLogo(domain, best);
+  }
+
+  // 5. Direct corporate site HTML icons (crucial for domestic .cn sites not indexed by Google/Yandex)
+  if ((!best || best.width < 32) && (!fastOnly || isPriority)) {
+    const directUrls = await fetchDirectSiteIcons(domain, isPriority);
+    for (const u of directUrls) {
+      const res = await fetchBuf(u, 4000);
+      best = consider(best, res);
+      if (best && best.quality >= 4) return saveLogo(domain, best);
+    }
+  }
+
+  if (best) {
+    return saveLogo(domain, best);
+  }
+  return null;
+}
+
+function writeManifest(manifest) {
+  const sorted = Object.fromEntries(
+    Object.entries(manifest).sort((a, b) => a[0].localeCompare(b[0]))
+  );
+  fs.writeFileSync(MANIFEST_JSON, JSON.stringify(sorted, null, 2) + '\n', 'utf8');
+  return Object.keys(sorted).length;
+}
+
 async function run() {
-  await probePlaceholders();
   const manifest = fs.existsSync(MANIFEST_JSON)
     ? JSON.parse(fs.readFileSync(MANIFEST_JSON, 'utf8'))
     : {};
 
+  // Clean out any previously cached blocked ATS/portal domains that aren't explicitly curated
+  let cleaned = 0;
+  for (const dom of Object.keys(manifest)) {
+    if (blockedSet.has(dom) && !prioritySet.has(dom)) {
+      const rel = manifest[dom];
+      const full = path.join(ROOT, 'public', rel.replace(/^\//, ''));
+      if (fs.existsSync(full)) fs.unlinkSync(full);
+      delete manifest[dom];
+      cleaned++;
+    }
+  }
+  if (cleaned > 0) {
+    console.log(`Cleaned ${cleaned} polluted ATS/portal logos from public/logos/ & logoManifest.json.`);
+    writeManifest(manifest);
+  }
+
+  if (!directOnly) {
+    await probePlaceholders();
+  }
+
   let done = 0;
   let hits = 0;
+  let newlyAdded = 0;
   let misses = 0;
-  const concurrency = 14;
   let idx = 0;
 
   async function worker() {
     while (idx < domains.length) {
       const domain = domains[idx++];
-      const res = await resolveDomainLogo(domain);
+      const existedBefore = Boolean(manifest[domain] && findExistingOnDisk(domain));
+      const res = await resolveDomainLogo(domain, prioritySet.has(domain));
       done++;
       if (res) {
         manifest[domain] = res;
         hits++;
+        if (!existedBefore) newlyAdded++;
       } else {
         misses++;
       }
-      if (done % 40 === 0 || done === domains.length) {
-        console.log(`Progress: ${done}/${domains.length} (saved: ${hits}, missed: ${misses})`);
+      if (done % 100 === 0 || done === domains.length) {
+        const totalInManifest = writeManifest(manifest);
+        console.log(
+          `Progress: ${done}/${domains.length} (hits: ${hits}, new: +${newlyAdded}, missed: ${misses}, total manifest: ${totalInManifest})`
+        );
       }
     }
   }
 
-  await Promise.all(Array.from({ length: concurrency }, () => worker()));
-
-  const sorted = Object.fromEntries(Object.entries(manifest).sort((a, b) => a[0].localeCompare(b[0])));
-  fs.writeFileSync(MANIFEST_JSON, JSON.stringify(sorted, null, 2) + '\n', 'utf8');
-  console.log(`Done! Saved ${Object.keys(sorted).length} verified company logos into public/logos/.`);
+  await Promise.all(Array.from({ length: CONCURRENCY }, () => worker()));
+  const finalCount = writeManifest(manifest);
+  console.log(`Done! Saved ${finalCount} verified company logos into public/logos/.`);
 }
 
 run().catch((err) => {
