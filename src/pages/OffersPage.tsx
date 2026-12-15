@@ -446,8 +446,12 @@ export function OffersPage({
                     <div className="offer-card-head">
                       <CompanyLogo
                         name={item.company}
+                        logoUrl={item.logo_url}
+                        logoDomain={item.logo_domain}
                         matchedEmployer={item.canonical_company}
                         officialSite={item.official_site}
+                        parentCompany={item.parent_company}
+                        parentOfficialSite={item.parent_official_site}
                         ownership={item.ownership}
                         size="sm"
                       />

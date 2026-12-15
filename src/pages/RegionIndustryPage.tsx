@@ -8,6 +8,7 @@ import {
 } from '../api/client';
 import { OwnershipBadge, SourceBadge } from '../components/Badge';
 import { CompanyLogo } from '../components/CompanyMonogram';
+import { patchCurrentHashParams } from '../utils/urlState';
 
 export function RegionIndustryPage({
   initialRegion = '上海',
@@ -45,6 +46,10 @@ export function RegionIndustryPage({
   useEffect(() => {
     api.regionIndustryCatalog().then(setCatalog).catch(() => {});
   }, []);
+
+  useEffect(() => {
+    patchCurrentHashParams({ region, industry, mode }, true);
+  }, [region, industry, mode]);
 
   useEffect(() => {
     setLoading(true);
@@ -331,7 +336,11 @@ export function RegionIndustryPage({
                         <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <CompanyLogo
                             name={row.company}
+                            logoUrl={row.logo_url}
+                            logoDomain={row.logo_domain}
                             officialSite={row.official_site}
+                            parentCompany={row.parent_company}
+                            parentOfficialSite={row.parent_official_site}
                             ownership={row.ownership}
                             size="sm"
                           />
@@ -484,7 +493,11 @@ export function RegionIndustryPage({
                           >
                             <CompanyLogo
                               name={c.name}
+                              logoUrl={c.logo_url}
+                              logoDomain={c.logo_domain}
                               officialSite={c.official_site}
+                              parentCompany={c.parent_company}
+                              parentOfficialSite={c.parent_official_site}
                               ownership={c.ownership}
                               size="xs"
                             />

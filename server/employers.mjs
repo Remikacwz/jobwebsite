@@ -8,6 +8,7 @@ import {
   computePayStats,
   employerPositionsSeed,
   fmtPayRange,
+  getParentInfo,
   normalizeCompanyName,
   normalizeOwnershipLabel,
   offerCountByCompanyId,
@@ -18,6 +19,7 @@ import {
   webBenchmarks,
 } from './db.mjs';
 import { getOpenJobsForEmployer } from './jobs.mjs';
+import { resolveEntityLogo } from './logos.mjs';
 
 function seedPaySummary(emp) {
   const ug = [];
@@ -61,6 +63,14 @@ export function getEmployersCatalog() {
     industryCounts.set(emp.industry, (industryCounts.get(emp.industry) || 0) + 1);
     ownershipCounts.set(emp.ownership, (ownershipCounts.get(emp.ownership) || 0) + 1);
 
+    const parentInfo = getParentInfo(master);
+    const logoInfo = resolveEntityLogo({
+      name: emp.company,
+      officialSite: master?.official_site || '',
+      parentCompany: parentInfo.parent_company,
+      parentOfficialSite: parentInfo.parent_official_site,
+    });
+
     return {
       company: emp.company,
       aliases: emp.aliases || [],
@@ -69,6 +79,7 @@ export function getEmployersCatalog() {
       hq_city: emp.hq_city,
       campus_note: emp.campus_note,
       official_site: master?.official_site || '',
+      ...logoInfo,
       master_id: master?.id || null,
       offer_count: offerCount,
       benchmark_count: benchmarkCount,
@@ -133,6 +144,13 @@ export function suggestEmployers(query, limit = 12) {
       .map((emp) => {
         const norm = normalizeCompanyName(emp.company);
         const master = companyByNorm.get(norm);
+        const parentInfo = getParentInfo(master);
+        const logoInfo = resolveEntityLogo({
+          name: emp.company,
+          officialSite: master?.official_site || '',
+          parentCompany: parentInfo.parent_company,
+          parentOfficialSite: parentInfo.parent_official_site,
+        });
         return {
           name: emp.company,
           canonical_name: master?.canonical_name || emp.company,
@@ -140,6 +158,8 @@ export function suggestEmployers(query, limit = 12) {
           industry: emp.industry,
           hq_city: emp.hq_city,
           official_site: master?.official_site || '',
+          ...parentInfo,
+          ...logoInfo,
           has_seed_positions: true,
           track_count: (emp.positions || []).length,
           offer_count:
@@ -175,6 +195,13 @@ export function suggestEmployers(query, limit = 12) {
       const norm = normalizeCompanyName(emp.company);
       const master = companyByNorm.get(norm);
       const isSubEntity = /od|外包|海思/i.test(emp.company);
+      const parentInfo = getParentInfo(master);
+      const logoInfo = resolveEntityLogo({
+        name: emp.company,
+        officialSite: master?.official_site || '',
+        parentCompany: parentInfo.parent_company,
+        parentOfficialSite: parentInfo.parent_official_site,
+      });
       upsert(norm, {
         name: emp.company,
         canonical_name: master?.canonical_name || emp.company,
@@ -182,6 +209,8 @@ export function suggestEmployers(query, limit = 12) {
         industry: emp.industry,
         hq_city: emp.hq_city,
         official_site: master?.official_site || '',
+        ...parentInfo,
+        ...logoInfo,
         has_seed_positions: true,
         track_count: (emp.positions || []).length,
         offer_count: isSubEntity
@@ -211,14 +240,25 @@ export function suggestEmployers(query, limit = 12) {
       const seed = seedEmployerByNorm.get(norm) || seedEmployerByNorm.get(normalizeCompanyName(row.canonical_name));
       const offerCount = offerCountByCompanyId.get(row.id) || offerCountByNormName.get(norm) || 0;
       const benchCount = benchmarkCountByNormName.get(norm) || 0;
+      const parentInfo = getParentInfo(row);
+      const itemName = seed ? seed.company : displayName;
+      const logoInfo = resolveEntityLogo({
+        name: itemName,
+        officialSite: row.official_site || '',
+        parentCompany: parentInfo.parent_company,
+        parentOfficialSite: parentInfo.parent_official_site,
+      });
       upsert(seed ? normalizeCompanyName(seed.company) : `id:${row.id}`, {
-        name: seed ? seed.company : displayName,
+        name: itemName,
         canonical_name: row.canonical_name,
         master_id: row.id,
         ownership: seed?.ownership || row.ownership || '',
         industry: seed?.industry || row.industry || '',
         hq_city: seed?.hq_city || row.hq_city || '',
         official_site: row.official_site || '',
+        parent_company: parentInfo.parent_company,
+        parent_official_site: parentInfo.parent_official_site,
+        ...logoInfo,
         has_seed_positions: Boolean(seed),
         track_count: seed ? (seed.positions || []).length : 0,
         offer_count: offerCount,
@@ -244,6 +284,7 @@ export function suggestEmployers(query, limit = 12) {
             industry: b.major_group || '',
             hq_city: (b.cities && b.cities[0]) || '',
             official_site: '',
+            ...resolveEntityLogo({ name: c }),
             has_seed_positions: false,
             track_count: 0,
             offer_count: offerCountByNormName.get(norm) || 0,
@@ -508,6 +549,14 @@ export function getEmployerDetail({ name, id }) {
   // Layer 5: Live 2027 campus recruitment postings
   const openJobs2027 = getOpenJobsForEmployer(displayName, matchNorms, master?.id || null);
 
+  const profileParentInfo = getParentInfo(master);
+  const profileLogoInfo = resolveEntityLogo({
+    name: displayName,
+    officialSite: master?.official_site || '',
+    parentCompany: profileParentInfo.parent_company,
+    parentOfficialSite: profileParentInfo.parent_official_site,
+  });
+
   return {
     profile: {
       name: displayName,
@@ -519,6 +568,8 @@ export function getEmployerDetail({ name, id }) {
       industry: seed?.industry || master?.industry || matchedBenchmarks[0]?.major_group || '',
       hq_city: seed?.hq_city || master?.hq_city || matchedBenchmarks[0]?.cities?.[0] || '',
       official_site: master?.official_site || '',
+      ...profileParentInfo,
+      ...profileLogoInfo,
       source: master?.source || (seed ? '重点校招基准库' : '公开行情库'),
       campus_note: seed?.campus_note || '',
       siblings: seed?.siblings || [],
@@ -587,15 +638,26 @@ export function queryCompanyDirectory({
     const offerCount = offerCountByCompanyId.get(row.id) || offerCountByNormName.get(norm) || 0;
     const benchmarkCount = benchmarkCountByNormName.get(norm) || 0;
 
+    const parentInfo = getParentInfo(row);
+    const itemName = seed ? seed.company : displayName;
+    const logoInfo = resolveEntityLogo({
+      name: itemName,
+      officialSite: row.official_site || '',
+      parentCompany: parentInfo.parent_company,
+      parentOfficialSite: parentInfo.parent_official_site,
+    });
     filtered.push({
       id: row.id,
-      name: seed ? seed.company : displayName,
+      name: itemName,
       canonical_name: row.canonical_name,
       short_name: row.short_name || '',
       ownership: row.ownership || '',
       industry: row.industry || '',
       hq_city: row.hq_city || '',
       official_site: row.official_site || '',
+      parent_company: parentInfo.parent_company,
+      parent_official_site: parentInfo.parent_official_site,
+      ...logoInfo,
       source: row.source || '',
       has_seed_positions: Boolean(seed),
       track_count: seed ? (seed.positions || []).length : 0,

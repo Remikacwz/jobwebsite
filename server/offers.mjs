@@ -4,10 +4,12 @@ import {
   companyById,
   computePayStats,
   expandRegionTerms,
+  getParentInfo,
   isSoeOwnership,
   normalizeOwnershipLabel,
   safeJsonParse,
 } from './db.mjs';
+import { resolveEntityLogo } from './logos.mjs';
 
 const MAJOR_GROUPS_ORDER = [
   '计算机',
@@ -33,6 +35,16 @@ function formatOfferRow(row) {
   const master = row.company_id ? companyById.get(row.company_id) : null;
   const cash = row.cash_annual_wan ?? row.annual_wan ?? null;
   const ownershipRaw = master?.ownership || row.ownership || '';
+  const companyName = row.company || row.company_key || '未标注单位';
+  const canonicalCompany = master?.short_name || master?.canonical_name || row.company || '';
+  const parentInfo = getParentInfo(master);
+  const logoInfo = resolveEntityLogo({
+    name: companyName,
+    matchedEmployer: canonicalCompany,
+    officialSite: master?.official_site || '',
+    parentCompany: parentInfo.parent_company,
+    parentOfficialSite: parentInfo.parent_official_site,
+  });
   return {
     chunk_id: row.chunk_id,
     school: row.school || '未标注院校',
@@ -40,9 +52,11 @@ function formatOfferRow(row) {
     major_group: row.major_group || '其他',
     degree: row.degree || row.pay_degree || '未标注',
     city: row.city || row.pay_city || '未标注',
-    company: row.company || row.company_key || '未标注单位',
-    canonical_company: master?.short_name || master?.canonical_name || row.company || '',
+    company: companyName,
+    canonical_company: canonicalCompany,
     official_site: master?.official_site || '',
+    ...parentInfo,
+    ...logoInfo,
     ownership: normalizeOwnershipLabel(ownershipRaw),
     is_soe: isSoeOwnership(ownershipRaw),
     role: row.role || '',
@@ -86,7 +100,7 @@ export function getOfferFacets() {
     const city = r.city || r.pay_city;
     if (city && city !== '未知') cities.set(city, (cities.get(city) || 0) + 1);
     const yr = r.year || r.document_date;
-    if (yr && /^(202[2-6])$/.test(String(yr))) {
+    if (yr && /^(202[2-9])$/.test(String(yr))) {
       years.set(String(yr), (years.get(String(yr)) || 0) + 1);
     }
   }

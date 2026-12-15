@@ -8,6 +8,7 @@ import {
 } from '../api/client';
 import { OwnershipBadge } from '../components/Badge';
 import { CompanyLogo, resolveCompanyTone } from '../components/CompanyMonogram';
+import { parseHashRoute, patchCurrentHashParams } from '../utils/urlState';
 
 type SubMode = 'positions' | 'directory';
 
@@ -16,7 +17,10 @@ export function EmployersPage({
 }: {
   onSelectEmployer: (name: string, id?: number) => void;
 }) {
-  const [subMode, setSubMode] = useState<SubMode>('positions');
+  const initHash = parseHashRoute().params;
+  const [subMode, setSubMode] = useState<SubMode>(() =>
+    initHash.get('sub') === 'directory' ? 'directory' : 'positions'
+  );
   const [catalog, setCatalog] = useState<EmployersCatalogResponse | null>(null);
   const [apiError, setApiError] = useState('');
 
@@ -29,7 +33,17 @@ export function EmployersPage({
   const searchWrapRef = useRef<HTMLDivElement>(null);
 
   // 4,001 Directory state
-  const [dirQ, setDirQ] = useState('');
+  const [dirQ, setDirQ] = useState(() => initHash.get('dq') || '');
+
+  useEffect(() => {
+    patchCurrentHashParams(
+      {
+        sub: subMode === 'directory' ? 'directory' : undefined,
+        dq: subMode === 'directory' && dirQ.trim() ? dirQ.trim() : undefined,
+      },
+      true
+    );
+  }, [subMode, dirQ]);
   const [dirOwnership, setDirOwnership] = useState('');
   const [dirIndustry, setDirIndustry] = useState('');
   const [dirSource, setDirSource] = useState('');
@@ -201,7 +215,11 @@ export function EmployersPage({
                         <span className="suggest-item-main" style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                           <CompanyLogo
                             name={item.name}
+                            logoUrl={item.logo_url}
+                            logoDomain={item.logo_domain}
                             officialSite={item.official_site}
+                            parentCompany={item.parent_company}
+                            parentOfficialSite={item.parent_official_site}
                             ownership={item.ownership}
                             industry={item.industry}
                             size="sm"
@@ -299,6 +317,8 @@ export function EmployersPage({
                     <div className="employer-card-id">
                       <CompanyLogo
                         name={emp.company}
+                        logoUrl={emp.logo_url}
+                        logoDomain={emp.logo_domain}
                         officialSite={emp.official_site}
                         ownership={emp.ownership}
                         industry={emp.industry}
@@ -533,7 +553,11 @@ export function EmployersPage({
                           <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                             <CompanyLogo
                               name={row.name}
+                              logoUrl={row.logo_url}
+                              logoDomain={row.logo_domain}
                               officialSite={row.official_site}
+                              parentCompany={row.parent_company}
+                              parentOfficialSite={row.parent_official_site}
                               ownership={row.ownership}
                               industry={row.industry}
                               size="sm"

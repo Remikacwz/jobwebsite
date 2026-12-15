@@ -12,10 +12,12 @@ import {
   ExternalLink,
   Flame,
   GraduationCap,
+  Mail,
   MapPin,
   Plus,
   Search,
   Sparkles,
+  X,
 } from 'lucide-react';
 import {
   api,
@@ -29,6 +31,7 @@ import {
 } from '../api/client';
 import { OwnershipBadge } from '../components/Badge';
 import { CompanyLogo } from '../components/CompanyMonogram';
+import { parseHashRoute, patchCurrentHashParams } from '../utils/urlState';
 
 const STAGE_LABEL: Record<ApplicationStage, string> = {
   wishlist: '待投递',
@@ -88,16 +91,20 @@ export function JobsPage({
   onSelectEmployer: (name: string, id?: number) => void;
 }) {
   const [facets, setFacets] = useState<JobsFacetsResponse | null>(null);
-  const [view, setView] = useState(initialView);
+  const initialHashParams = parseHashRoute().params;
+  const [view, setView] = useState(() => initialHashParams.get('view') || initialView);
 
-  const [q, setQ] = useState('');
-  const [city, setCity] = useState('');
-  const [degree, setDegree] = useState('');
-  const [batch, setBatch] = useState('');
-  const [cohort, setCohort] = useState('');
-  const [hasDeadline, setHasDeadline] = useState(false);
-  const [hasPay, setHasPay] = useState(false);
-  const [sort, setSort] = useState('latest');
+  const [q, setQ] = useState(() => initialHashParams.get('q') || '');
+  const [city, setCity] = useState(() => initialHashParams.get('city') || '');
+  const [degree, setDegree] = useState(() => initialHashParams.get('degree') || '');
+  const [batch, setBatch] = useState(() => initialHashParams.get('batch') || '');
+  const [cohort, setCohort] = useState(() => initialHashParams.get('cohort') || '');
+  const [hasDeadline, setHasDeadline] = useState(() => initialHashParams.get('has_deadline') === '1');
+  const [hasPay, setHasPay] = useState(() => initialHashParams.get('has_pay') === '1');
+  const [hideExpired, setHideExpired] = useState(() => initialHashParams.get('hide_expired') === '1');
+  const [sort, setSort] = useState(
+    () => initialHashParams.get('sort') || (initialView === '即将截止' ? 'urgent' : 'latest')
+  );
   const [page, setPage] = useState(1);
   const [profileApplied, setProfileApplied] = useState(false);
 
@@ -105,6 +112,7 @@ export function JobsPage({
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
   const [copiedKey, setCopiedKey] = useState('');
+  const [copiedEmailKey, setCopiedEmailKey] = useState('');
   const [busyKey, setBusyKey] = useState('');
 
   useEffect(() => {
@@ -115,6 +123,25 @@ export function JobsPage({
     else setSort('latest');
   }, [initialView]);
 
+  // Keep active filters synced in URL hash so refresh & share links preserve state
+  useEffect(() => {
+    patchCurrentHashParams(
+      {
+        view: view === '全部岗位' ? undefined : view,
+        q: q.trim() || undefined,
+        city: city || undefined,
+        degree: degree || undefined,
+        batch: batch || undefined,
+        cohort: cohort || undefined,
+        has_deadline: hasDeadline ? 1 : undefined,
+        has_pay: hasPay ? 1 : undefined,
+        hide_expired: hideExpired ? 1 : undefined,
+        sort: sort === 'latest' ? undefined : sort,
+      },
+      true
+    );
+  }, [view, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort]);
+
   function applyMyProfile() {
     if (!profile?.configured) {
       onOpenProfileModal();
@@ -122,13 +149,26 @@ export function JobsPage({
     }
     const targetView = profile.preferred_ownership || '全部岗位';
     setView(targetView);
-    setCity(profile.target_cities[0] || '');
+    // Support ALL target cities from user profile via comma-separated OR matching
+    const citiesJoined = (profile.target_cities || []).filter(Boolean).join(',');
+    setCity(citiesJoined);
     setCohort(profile.cohort || '');
+    // Convert multi-role strings (e.g. "后端、算法/C++") into OR query groups ("后端|算法|C++")
+    const rawRoles = profile.target_roles.trim();
+    const roleTerms = rawRoles
+      ? rawRoles
+          .split(/[、,，/；;\s]+/)
+          .map((s) => s.trim())
+          .filter((s) => s.length >= 2)
+          .slice(0, 4)
+      : [];
     const keyword =
-      profile.target_roles.trim() ||
-      profile.major_name.trim() ||
-      (profile.major_group && profile.major_group !== '其他' ? profile.major_group.slice(0, 2) : '');
+      roleTerms.length > 0
+        ? roleTerms.join('|')
+        : profile.major_name.trim() ||
+          (profile.major_group && profile.major_group !== '其他' ? profile.major_group.slice(0, 2) : '');
     setQ(keyword);
+    setHideExpired(true);
     setSort('pay_first');
     setPage(1);
     setProfileApplied(true);
@@ -165,6 +205,7 @@ export function JobsPage({
           cohort,
           has_deadline: hasDeadline,
           has_pay: hasPay,
+          hide_expired: hideExpired,
           sort,
           page,
           page_size: 20,
@@ -174,7 +215,7 @@ export function JobsPage({
         .finally(() => setLoading(false));
     }, 100);
     return () => clearTimeout(t);
-  }, [view, q, city, degree, batch, cohort, hasDeadline, hasPay, sort, page]);
+  }, [view, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort, page]);
 
   function resetFilters() {
     setQ('');
@@ -184,6 +225,7 @@ export function JobsPage({
     setCohort('');
     setHasDeadline(false);
     setHasPay(false);
+    setHideExpired(false);
     setProfileApplied(false);
     setSort(view === '即将截止' ? 'urgent' : 'latest');
     setPage(1);
@@ -194,6 +236,27 @@ export function JobsPage({
       setCopiedKey(job.unique_key);
       setTimeout(() => setCopiedKey(''), 1600);
     });
+  }
+
+  function copyEmail(job: Job2027Record) {
+    if (!job.apply_email) return;
+    navigator.clipboard?.writeText(job.apply_email).then(() => {
+      setCopiedEmailKey(job.unique_key);
+      setTimeout(() => setCopiedEmailKey(''), 1600);
+    });
+  }
+
+  const selectedCities = city
+    ? city
+        .split(/[,，、]/)
+        .map((c) => c.trim())
+        .filter(Boolean)
+    : [];
+
+  function removeSelectedCity(target: string) {
+    const rest = selectedCities.filter((c) => c !== target);
+    setCity(rest.join(','));
+    setPage(1);
   }
 
   async function handleQuickTrack(job: Job2027Record, stage: ApplicationStage) {
@@ -210,7 +273,7 @@ export function JobsPage({
     }
   }
 
-  const hasFilters = Boolean(q || city || degree || batch || cohort || hasDeadline || hasPay);
+  const hasFilters = Boolean(q || city || degree || batch || cohort || hasDeadline || hasPay || hideExpired);
 
   return (
     <div>
@@ -296,14 +359,25 @@ export function JobsPage({
 
           <select
             className="select-control"
-            value={city}
+            value={selectedCities.length === 1 ? selectedCities[0] : ''}
             onChange={(e) => {
-              setCity(e.target.value);
+              const val = e.target.value;
+              if (!val) {
+                setCity('');
+              } else if (selectedCities.length > 0 && !selectedCities.includes(val)) {
+                setCity([...selectedCities, val].join(','));
+              } else {
+                setCity(val);
+              }
               setPage(1);
             }}
             aria-label="按城市筛选"
           >
-            <option value="">全部工作城市</option>
+            <option value="">
+              {selectedCities.length > 1
+                ? `已选 ${selectedCities.length} 个意向城市（可继续追加）`
+                : '全部工作城市'}
+            </option>
             <optgroup label="热门城市群">
               <option value="长三角">长三角地区</option>
               <option value="珠三角">珠三角地区</option>
@@ -437,6 +511,43 @@ export function JobsPage({
               />
               仅看标注明确截止日期 ({facets?.with_deadline ?? 524})
             </label>
+            <label
+              style={{
+                display: 'inline-flex',
+                alignItems: 'center',
+                gap: 6,
+                fontSize: 13,
+                color: 'var(--ink-secondary)',
+                cursor: 'pointer',
+              }}
+            >
+              <input
+                type="checkbox"
+                checked={hideExpired || view === '即将截止'}
+                disabled={view === '即将截止'}
+                onChange={(e) => {
+                  setHideExpired(e.target.checked);
+                  setPage(1);
+                }}
+              />
+              隐藏已截网岗位 {facets?.expired_count ? `(${facets.expired_count})` : ''}
+            </label>
+            {selectedCities.length > 0 && (
+              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
+                {selectedCities.map((c) => (
+                  <button
+                    key={c}
+                    type="button"
+                    className="badge badge-accent"
+                    style={{ cursor: 'pointer' }}
+                    onClick={() => removeSelectedCity(c)}
+                    title="点击移除该城市筛选"
+                  >
+                    {c} <X size={11} />
+                  </button>
+                ))}
+              </div>
+            )}
             {hasFilters && (
               <button type="button" className="btn btn-sm" onClick={resetFilters}>
                 清空筛选
@@ -509,15 +620,21 @@ export function JobsPage({
               return (
                 <article
                   key={job.unique_key}
-                  className={`job-card stagger-item ${job.is_urgent ? 'job-card-urgent' : ''}`}
+                  className={`job-card stagger-item ${job.is_urgent ? 'job-card-urgent' : ''} ${
+                    job.is_expired ? 'job-card-expired' : ''
+                  }`}
                   style={{ animationDelay: `${Math.min(idx, 9) * 22}ms` }}
                 >
                   <div className="job-card-main">
                     <div className="job-card-head">
                       <CompanyLogo
                         name={job.company_name}
+                        logoUrl={job.logo_url}
+                        logoDomain={job.logo_domain}
                         matchedEmployer={linkEmployerName}
                         officialSite={job.official_site}
+                        parentCompany={job.parent_company}
+                        parentOfficialSite={job.parent_official_site}
                         applyUrl={job.apply_url}
                         sourceUrl={job.source_url}
                         ownership={job.ownership}
@@ -541,10 +658,22 @@ export function JobsPage({
 
                       <OwnershipBadge ownership={job.ownership} />
                       {job.finance_tag && <span className="badge badge-neutral">金融行业</span>}
-                      {job.is_urgent && (
-                        <span className="badge badge-warn">
-                          <Clock size={11} /> 即将截止
+                      {job.is_expired ? (
+                        <span className="badge badge-neutral" style={{ opacity: 0.78 }}>
+                          已截网
                         </span>
+                      ) : job.is_urgent ? (
+                        <span className="badge badge-warn">
+                          <Clock size={11} />{' '}
+                          {job.days_left === 0
+                            ? '今日截止'
+                            : job.days_left != null
+                              ? `剩 ${job.days_left} 天截止`
+                              : '即将截止'}
+                        </span>
+                      ) : null}
+                      {job.apply_channel && (
+                        <span className="badge badge-channel">{job.apply_channel}</span>
                       )}
                       {job.is_latest && (
                         <span className="badge badge-accent">
@@ -623,14 +752,45 @@ export function JobsPage({
                     <div className="job-deadline-box">
                       <span className="job-deadline-label">截止时间</span>
                       <strong
-                        className={`num ${job.is_urgent || job.deadline_date ? 'deadline-highlight' : ''}`}
+                        className={`num ${
+                          job.is_expired
+                            ? 'deadline-expired'
+                            : job.is_urgent || job.deadline_date
+                              ? 'deadline-highlight'
+                              : ''
+                        }`}
                       >
                         {job.deadline_date || job.deadline_text || '尽快投递'}
                       </strong>
+                      {job.is_expired ? (
+                        <span className="job-ddl-sub expired">已过截止日</span>
+                      ) : job.days_left === 0 ? (
+                        <span className="job-ddl-sub urgent">今日闭网</span>
+                      ) : job.days_left != null && job.days_left > 0 && job.days_left <= 7 ? (
+                        <span className="job-ddl-sub urgent">距截止剩 {job.days_left} 天</span>
+                      ) : null}
                     </div>
 
                     <div className="job-actions">
-                      {applyIsUrl ? (
+                      {job.apply_email && !applyIsUrl ? (
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          style={{ width: '100%' }}
+                          onClick={() => copyEmail(job)}
+                          title={`点击复制投递邮箱：${job.apply_email}`}
+                        >
+                          {copiedEmailKey === job.unique_key ? (
+                            <>
+                              <Check size={12} /> 已复制邮箱
+                            </>
+                          ) : (
+                            <>
+                              <Mail size={12} /> 复制投递邮箱
+                            </>
+                          )}
+                        </button>
+                      ) : applyIsUrl ? (
                         <a
                           href={job.apply_url}
                           target="_blank"
@@ -638,7 +798,12 @@ export function JobsPage({
                           className="btn btn-primary btn-sm"
                           style={{ width: '100%' }}
                         >
-                          网申直达 <ExternalLink size={12} />
+                          {job.apply_channel === '公众号'
+                            ? '查看公众号'
+                            : job.apply_channel === '北森系统' || job.apply_channel === 'Moka系统'
+                              ? `${job.apply_channel.replace('系统', '')}直达`
+                              : '网申直达'}{' '}
+                          <ExternalLink size={12} />
                         </a>
                       ) : job.apply_url ? (
                         <button
@@ -669,6 +834,26 @@ export function JobsPage({
                           查看公告 <ExternalLink size={12} />
                         </a>
                       ) : null}
+
+                      {job.apply_email && applyIsUrl && (
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ width: '100%' }}
+                          onClick={() => copyEmail(job)}
+                          title={`复制邮箱：${job.apply_email}`}
+                        >
+                          {copiedEmailKey === job.unique_key ? (
+                            <>
+                              <Check size={12} /> 已复制邮箱
+                            </>
+                          ) : (
+                            <>
+                              <Mail size={12} /> 复制邮箱
+                            </>
+                          )}
+                        </button>
+                      )}
 
                       <div style={{ display: 'flex', gap: 6, width: '100%' }}>
                         {!tracked ? (

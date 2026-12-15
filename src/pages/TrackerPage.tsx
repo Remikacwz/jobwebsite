@@ -1,5 +1,6 @@
-import { useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   ArrowRight,
   Briefcase,
   Calendar,
@@ -8,12 +9,15 @@ import {
   Download,
   Edit3,
   ExternalLink,
+  GripVertical,
   Kanban,
   Plus,
   Scale,
   Search,
   Sparkles,
   Table2,
+  Trash2,
+  TrendingUp,
   Upload,
   UserCheck,
 } from 'lucide-react';
@@ -33,6 +37,7 @@ import {
 import { OwnershipBadge } from '../components/Badge';
 import { CompanyLogo } from '../components/CompanyMonogram';
 import { TrackerCalendar } from '../components/TrackerCalendar';
+import { patchCurrentHashParams } from '../utils/urlState';
 
 type BoardView = 'kanban' | 'table' | 'calendar' | 'schedule';
 
@@ -116,7 +121,85 @@ export function TrackerPage({
   const [importMsg, setImportMsg] = useState('');
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Kanban drag-and-drop state
+  const [draggingId, setDraggingId] = useState<number | null>(null);
+  const [dragOverStage, setDragOverStage] = useState<ApplicationStage | null>(null);
+
+  // Table batch-selection state
+  const [selectedIds, setSelectedIds] = useState<Set<number>>(new Set());
+  const [batchStage, setBatchStage] = useState<ApplicationStage>('applied');
+  const [batchBusy, setBatchBusy] = useState(false);
+
+  useEffect(() => {
+    patchCurrentHashParams({ view: viewMode === 'kanban' ? undefined : viewMode }, true);
+  }, [viewMode]);
+
   const items = trackerData?.items || [];
+
+  const expiredWishlistIds = useMemo(
+    () =>
+      items
+        .filter((it) => it.stage === 'wishlist' && it.deadline_days !== null && it.deadline_days < 0)
+        .map((it) => it.id),
+    [items]
+  );
+
+  async function handleDropOnStage(targetStage: ApplicationStage, rawId?: string) {
+    const id = rawId ? Number(rawId) : draggingId;
+    setDraggingId(null);
+    setDragOverStage(null);
+    if (!id || !Number.isFinite(id)) return;
+    const item = items.find((x) => x.id === id);
+    if (!item || item.stage === targetStage) return;
+    await onUpdateApplication(id, { stage: targetStage, company_name: item.company_name });
+  }
+
+  function toggleSelectRow(id: number) {
+    setSelectedIds((prev) => {
+      const next = new Set(prev);
+      if (next.has(id)) next.delete(id);
+      else next.add(id);
+      return next;
+    });
+  }
+
+  function toggleSelectAllVisible() {
+    const visibleIds = filteredItems.map((x) => x.id);
+    const allSelected = visibleIds.length > 0 && visibleIds.every((id) => selectedIds.has(id));
+    if (allSelected) {
+      setSelectedIds(new Set());
+    } else {
+      setSelectedIds(new Set(visibleIds));
+    }
+  }
+
+  async function runBatchStageUpdate(ids: number[], stage: ApplicationStage) {
+    if (!ids.length) return;
+    setBatchBusy(true);
+    try {
+      for (const id of ids) {
+        await onUpdateApplication(id, { stage });
+      }
+      setSelectedIds(new Set());
+    } finally {
+      setBatchBusy(false);
+    }
+  }
+
+  async function runBatchDelete() {
+    const ids = Array.from(selectedIds);
+    if (!ids.length) return;
+    if (!window.confirm(`确认删除已选中的 ${ids.length} 条投递记录吗？删除后无法恢复。`)) return;
+    setBatchBusy(true);
+    try {
+      for (const id of ids) {
+        await onDeleteApplication(id);
+      }
+      setSelectedIds(new Set());
+    } finally {
+      setBatchBusy(false);
+    }
+  }
 
   const filteredItems = useMemo(() => {
     const ql = q.trim().toLowerCase();
@@ -380,6 +463,48 @@ export function TrackerPage({
         ))}
       </section>
 
+      {/* Personal Funnel Conversion Rate Strip */}
+      {(trackerData?.submitted_total ?? 0) > 0 && (() => {
+        const submitted = trackerData!.submitted_total;
+        const reachedWritten =
+          (counts?.written ?? 0) + (counts?.interview ?? 0) + (counts?.offer ?? 0);
+        const reachedInterview = (counts?.interview ?? 0) + (counts?.offer ?? 0);
+        const gotOffer = counts?.offer ?? 0;
+        const pct = (a: number, b: number) => (b > 0 ? Math.round((a / b) * 100) : 0);
+        const metrics = [
+          { label: '笔试推进率', value: pct(reachedWritten, submitted), detail: `${reachedWritten}/${submitted}`, tone: 'plum' },
+          { label: '进面转化率', value: pct(reachedInterview, submitted), detail: `${reachedInterview}/${submitted}`, tone: 'plum' },
+          { label: '面试 → Offer', value: pct(gotOffer, reachedInterview), detail: `${gotOffer}/${reachedInterview}`, tone: 'gold' },
+          { label: '综合 Offer 率', value: pct(gotOffer, submitted), detail: `${gotOffer}/${submitted}`, tone: 'gold' },
+        ];
+        return (
+          <section className="tracker-conversion-strip">
+            <div className="tracker-conv-title">
+              <TrendingUp size={14} color="var(--accent)" />
+              <span>投递漏斗复盘</span>
+            </div>
+            <div className="tracker-conv-grid">
+              {metrics.map((m) => (
+                <div key={m.label} className="tracker-conv-item">
+                  <div className="tracker-conv-head">
+                    <span>{m.label}</span>
+                    <strong className={`num ${m.tone === 'gold' ? 'is-gold' : ''}`}>
+                      {m.value}% <small>({m.detail})</small>
+                    </strong>
+                  </div>
+                  <div className="tracker-conv-track">
+                    <div
+                      className={`tracker-conv-fill ${m.tone === 'gold' ? 'is-gold' : ''}`}
+                      style={{ width: `${Math.max(m.value > 0 ? 6 : 0, m.value)}%` }}
+                    />
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+        );
+      })()}
+
       {/* Toolbar: View Switch + Filters */}
       <div className="filter-bar" style={{ padding: '12px 16px' }}>
         <div
@@ -531,11 +656,43 @@ export function TrackerPage({
           {/* VIEW 1: KANBAN BOARD */}
           {viewMode === 'kanban' && (
             <>
+              <div className="kanban-drag-hint">
+                <span>提示：可直接按住卡片跨列拖拽流转进度，或使用卡片底部快捷按钮推进。</span>
+                {expiredWishlistIds.length > 0 && (
+                  <button
+                    type="button"
+                    className="btn btn-sm"
+                    disabled={batchBusy}
+                    onClick={() => runBatchStageUpdate(expiredWishlistIds, 'archived')}
+                  >
+                    <Archive size={12} /> 一键暂缓 {expiredWishlistIds.length} 个已过期待投
+                  </button>
+                )}
+              </div>
+
               <div className="kanban-board">
                 {KANBAN_COLUMNS.map((col) => {
                   const colItems = filteredItems.filter((it) => it.stage === col.stage);
+                  const isOver = dragOverStage === col.stage;
                   return (
-                    <div key={col.stage} className="kanban-col">
+                    <div
+                      key={col.stage}
+                      className={`kanban-col ${isOver ? 'is-drag-over' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        e.dataTransfer.dropEffect = 'move';
+                        if (dragOverStage !== col.stage) setDragOverStage(col.stage);
+                      }}
+                      onDragLeave={(e) => {
+                        if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+                          setDragOverStage((curr) => (curr === col.stage ? null : curr));
+                        }
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleDropOnStage(col.stage, e.dataTransfer.getData('text/plain'));
+                      }}
+                    >
                       <div className="kanban-col-head">
                         <strong>{col.title}</strong>
                         <span className="badge badge-neutral num">{colItems.length}</span>
@@ -549,12 +706,35 @@ export function TrackerPage({
                           const hasUrl = /^https?:\/\//i.test(it.apply_url);
 
                           return (
-                            <div key={it.id} className="kanban-card">
+                            <div
+                              key={it.id}
+                              draggable
+                              className={`kanban-card ${draggingId === it.id ? 'is-dragging' : ''}`}
+                              onDragStart={(e) => {
+                                setDraggingId(it.id);
+                                e.dataTransfer.setData('text/plain', String(it.id));
+                                e.dataTransfer.effectAllowed = 'move';
+                              }}
+                              onDragEnd={() => {
+                                setDraggingId(null);
+                                setDragOverStage(null);
+                              }}
+                            >
                               <div className="kanban-card-top">
-                                <div style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}>
+                                <div style={{ display: 'flex', alignItems: 'center', gap: 6, minWidth: 0 }}>
+                                  <GripVertical
+                                    size={13}
+                                    className="kanban-drag-grip"
+                                    aria-hidden="true"
+                                  />
                                   <CompanyLogo
                                     name={it.company_name}
+                                    logoUrl={it.logo_url}
+                                    logoDomain={it.logo_domain}
                                     matchedEmployer={it.matched_employer}
+                                    officialSite={it.official_site}
+                                    parentCompany={it.parent_company}
+                                    parentOfficialSite={it.parent_official_site}
                                     applyUrl={it.apply_url}
                                     sourceUrl={it.source_url}
                                     ownership={it.ownership}
@@ -679,6 +859,33 @@ export function TrackerPage({
                 })}
               </div>
 
+              {draggingId !== null && (
+                <div className="kanban-drop-dock">
+                  {(
+                    [
+                      ['rejected', '拖放到此处 → 标记为「流程结束」'],
+                      ['archived', '拖放到此处 → 移入「暂缓 / 放弃」'],
+                    ] as const
+                  ).map(([st, label]) => (
+                    <div
+                      key={st}
+                      className={`kanban-drop-zone ${dragOverStage === st ? 'is-drag-over' : ''}`}
+                      onDragOver={(e) => {
+                        e.preventDefault();
+                        if (dragOverStage !== st) setDragOverStage(st);
+                      }}
+                      onDragLeave={() => setDragOverStage((curr) => (curr === st ? null : curr))}
+                      onDrop={(e) => {
+                        e.preventDefault();
+                        handleDropOnStage(st, e.dataTransfer.getData('text/plain'));
+                      }}
+                    >
+                      {label}
+                    </div>
+                  ))}
+                </div>
+              )}
+
               {inactiveItems.length > 0 && (
                 <div className="card card-pad" style={{ marginTop: 16 }}>
                   <div style={{ fontSize: 13.5, fontWeight: 700, marginBottom: 10, color: 'var(--ink-secondary)' }}>
@@ -707,30 +914,120 @@ export function TrackerPage({
 
           {/* VIEW 2: MULTI-DIMENSIONAL TABLE */}
           {viewMode === 'table' && (
-            <div className="table-wrap">
-              <table className="data-table">
-                <thead>
-                  <tr>
-                    <th>单位 &amp; 岗位</th>
-                    <th>优先级</th>
-                    <th>当前进度</th>
-                    <th>城市 / 批次</th>
-                    <th>投递 / 截止 / 下步日程</th>
-                    <th>往届薪资 / Offer</th>
-                    <th>内推 / 备注</th>
-                    <th>操作</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filteredItems.map((it) => {
-                    const hasUrl = /^https?:\/\//i.test(it.apply_url);
-                    return (
-                      <tr key={it.id}>
-                        <td>
+            <>
+              {(selectedIds.size > 0 || expiredWishlistIds.length > 0) && (
+                <div className="tracker-batch-bar">
+                  {selectedIds.size > 0 ? (
+                    <>
+                      <span className="tracker-batch-count">
+                        已选中 <strong className="num">{selectedIds.size}</strong> 条记录
+                      </span>
+                      <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                        <select
+                          className="select-control"
+                          style={{ height: 30, fontSize: 12.5 }}
+                          value={batchStage}
+                          onChange={(e) => setBatchStage(e.target.value as ApplicationStage)}
+                        >
+                          {STAGE_OPTIONS.map((s) => (
+                            <option key={s.value} value={s.value}>
+                              批量移至：{s.label}
+                            </option>
+                          ))}
+                        </select>
+                        <button
+                          type="button"
+                          className="btn btn-primary btn-sm"
+                          disabled={batchBusy}
+                          onClick={() => runBatchStageUpdate(Array.from(selectedIds), batchStage)}
+                        >
+                          应用阶段
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          style={{ color: 'var(--warn)', borderColor: '#f0cfc6' }}
+                          disabled={batchBusy}
+                          onClick={runBatchDelete}
+                        >
+                          <Trash2 size={12} /> 批量删除
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-sm"
+                          onClick={() => setSelectedIds(new Set())}
+                        >
+                          取消选择
+                        </button>
+                      </div>
+                    </>
+                  ) : (
+                    <>
+                      <span className="tracker-batch-count">
+                        检测到 <strong className="num">{expiredWishlistIds.length}</strong> 条待投递岗位已过截止日
+                      </span>
+                      <button
+                        type="button"
+                        className="btn btn-sm"
+                        disabled={batchBusy}
+                        onClick={() => runBatchStageUpdate(expiredWishlistIds, 'archived')}
+                      >
+                        <Archive size={12} /> 一键移入暂缓归档
+                      </button>
+                    </>
+                  )}
+                </div>
+              )}
+
+              <div className="table-wrap">
+                <table className="data-table">
+                  <thead>
+                    <tr>
+                      <th style={{ width: 34, textAlign: 'center' }}>
+                        <input
+                          type="checkbox"
+                          aria-label="全选当前列表"
+                          checked={
+                            filteredItems.length > 0 &&
+                            filteredItems.every((x) => selectedIds.has(x.id))
+                          }
+                          onChange={toggleSelectAllVisible}
+                        />
+                      </th>
+                      <th>单位 &amp; 岗位</th>
+                      <th>优先级</th>
+                      <th>当前进度</th>
+                      <th>城市 / 批次</th>
+                      <th>投递 / 截止 / 下步日程</th>
+                      <th>往届薪资 / Offer</th>
+                      <th>内推 / 备注</th>
+                      <th>操作</th>
+                    </tr>
+                  </thead>
+                  <tbody>
+                    {filteredItems.map((it) => {
+                      const hasUrl = /^https?:\/\//i.test(it.apply_url);
+                      const isChecked = selectedIds.has(it.id);
+                      return (
+                        <tr key={it.id} className={isChecked ? 'row-selected' : ''}>
+                          <td style={{ textAlign: 'center' }}>
+                            <input
+                              type="checkbox"
+                              aria-label={`选择 ${it.company_name}`}
+                              checked={isChecked}
+                              onChange={() => toggleSelectRow(it.id)}
+                            />
+                          </td>
+                          <td>
                           <div style={{ display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                             <CompanyLogo
                               name={it.company_name}
+                              logoUrl={it.logo_url}
+                              logoDomain={it.logo_domain}
                               matchedEmployer={it.matched_employer}
+                              officialSite={it.official_site}
+                              parentCompany={it.parent_company}
+                              parentOfficialSite={it.parent_official_site}
                               applyUrl={it.apply_url}
                               sourceUrl={it.source_url}
                               ownership={it.ownership}
@@ -874,6 +1171,7 @@ export function TrackerPage({
                 </tbody>
               </table>
             </div>
+            </>
           )}
 
           {/* VIEW 3: DEADLINE & SCHEDULE TIMELINE */}

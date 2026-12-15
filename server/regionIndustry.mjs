@@ -8,6 +8,7 @@ import {
   employerPositionsSeed,
   expandRegionTerms,
   fmtPayRange,
+  getParentInfo,
   isSoeOwnership,
   normalizeCompanyName,
   normalizeOwnershipLabel,
@@ -16,6 +17,7 @@ import {
   taxonomy,
   webBenchmarks,
 } from './db.mjs';
+import { resolveEntityLogo } from './logos.mjs';
 
 const HOT_REGIONS = [
   { id: '全国', label: '全国', type: 'all' },
@@ -117,6 +119,7 @@ function ensureEmployerEntry(map, companyName, masterObj, seedObj, fallbackOwner
       ownership,
       is_soe: isSoeOwnership(seedObj?.ownership || masterObj?.ownership || fallbackOwnership || ''),
       official_site: masterObj?.official_site || '',
+      ...getParentInfo(masterObj),
       hq_city: seedObj?.hq_city || masterObj?.hq_city || '',
       has_seed_positions: Boolean(seedObj),
       cities: new Set(),
@@ -249,6 +252,14 @@ export function queryRegionIndustrySalary({
       ownership: e.ownership,
       is_soe: e.is_soe,
       official_site: e.official_site,
+      parent_company: e.parent_company || '',
+      parent_official_site: e.parent_official_site || '',
+      ...resolveEntityLogo({
+        name: e.company,
+        officialSite: e.official_site,
+        parentCompany: e.parent_company || '',
+        parentOfficialSite: e.parent_official_site || '',
+      }),
       hq_city: e.hq_city,
       has_seed_positions: e.has_seed_positions,
       cities: Array.from(e.cities).slice(0, 6),
@@ -368,14 +379,26 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       if (msVals.length) payBadge = `硕 ${fmtPayRange(Math.min(...msVals), Math.max(...msVals))}`;
     }
 
+    const compName = sal?.company || seed?.company || name;
+    const compOfficialSite = sal?.official_site || master?.official_site || '';
+    const compParentCompany = sal?.parent_company || getParentInfo(master).parent_company;
+    const compParentSite = sal?.parent_official_site || getParentInfo(master).parent_official_site;
     return {
-      name: sal?.company || seed?.company || name,
+      name: compName,
       ownership: sal?.ownership || normalizeOwnershipLabel(seed?.ownership || master?.ownership || ''),
       is_soe: sal ? sal.is_soe : isSoeOwnership(seed?.ownership || master?.ownership || ''),
       pay_badge: payBadge,
       offer_count: sal?.offer_count || 0,
       has_seed_positions: Boolean(seed),
-      official_site: sal?.official_site || master?.official_site || '',
+      official_site: compOfficialSite,
+      parent_company: compParentCompany,
+      parent_official_site: compParentSite,
+      ...resolveEntityLogo({
+        name: compName,
+        officialSite: compOfficialSite,
+        parentCompany: compParentCompany,
+        parentOfficialSite: compParentSite,
+      }),
     };
   }
 

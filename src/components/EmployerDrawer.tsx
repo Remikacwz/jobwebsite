@@ -90,7 +90,11 @@ export function EmployerDrawer({
           <div style={{ display: 'flex', alignItems: 'flex-start', gap: 14, minWidth: 0 }}>
             <CompanyLogo
               name={data?.profile.name || employerName || ''}
+              logoUrl={data?.profile.logo_url}
+              logoDomain={data?.profile.logo_domain}
               officialSite={data?.profile.official_site}
+              parentCompany={data?.profile.parent_company}
+              parentOfficialSite={data?.profile.parent_official_site}
               ownership={data?.profile.ownership}
               industry={data?.profile.industry}
               size="lg"

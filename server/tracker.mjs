@@ -1,12 +1,15 @@
 import path from 'node:path';
 import { DatabaseSync } from 'node:sqlite';
 import {
+  companyById,
   companyByNorm,
   DATA_DIR,
+  getParentInfo,
   normalizeCompanyName,
   safeJsonParse,
 } from './db.mjs';
 import { getPayHintForCompany } from './jobs.mjs';
+import { resolveEntityLogo } from './logos.mjs';
 
 const TRACKER_DB_PATH = path.join(DATA_DIR, 'user_tracker.db');
 const trackerDb = new DatabaseSync(TRACKER_DB_PATH);
@@ -113,14 +116,34 @@ function daysUntil(dateStr) {
 
 function enrichApplication(row) {
   const hint = getPayHintForCompany(row.matched_employer || row.company_name);
+  const masterId = hint?.master_id ?? row.matched_master_id ?? null;
+  const master =
+    (masterId ? companyById.get(masterId) : null) ||
+    companyByNorm.get(normalizeCompanyName(row.matched_employer || row.company_name)) ||
+    null;
   const deadlineDays = daysUntil(row.deadline_date);
   const nextStepDays = daysUntil(row.next_step_date);
+  const parentInfo = getParentInfo(master);
+  const matchedEmployer = hint?.employer_name || row.matched_employer || '';
+  const officialSite = master?.official_site || '';
+  const logoInfo = resolveEntityLogo({
+    name: row.company_name,
+    matchedEmployer,
+    officialSite,
+    parentCompany: parentInfo.parent_company,
+    parentOfficialSite: parentInfo.parent_official_site,
+    applyUrl: row.apply_url || '',
+    sourceUrl: row.source_url || '',
+  });
   return {
     id: row.id,
     job_unique_key: row.job_unique_key || '',
     company_name: row.company_name,
-    matched_employer: hint?.employer_name || row.matched_employer || '',
-    matched_master_id: hint?.master_id ?? row.matched_master_id ?? null,
+    matched_employer: matchedEmployer,
+    matched_master_id: masterId,
+    official_site: officialSite,
+    ...parentInfo,
+    ...logoInfo,
     ownership: row.ownership || '',
     position: row.position || '',
     city: row.city || '',

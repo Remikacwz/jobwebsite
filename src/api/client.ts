@@ -22,6 +22,7 @@ export interface OverviewResponse {
     jobs_2027_total: number;
     jobs_2027_latest: number;
     jobs_2027_urgent: number;
+    jobs_2027_expired?: number;
     jobs_2027_soe: number;
     jobs_2027_intern: number;
     jobs_2027_with_pay: number;
@@ -37,6 +38,7 @@ export interface OverviewResponse {
     ms_median: number | null;
   }>;
   featured_employers: string[];
+  logo_map?: Record<string, string>;
   featured_combos: Array<{
     region: string;
     industry: string;
@@ -53,6 +55,10 @@ export interface EmployerSuggestItem {
   industry: string;
   hq_city: string;
   official_site: string;
+  parent_company?: string;
+  parent_official_site?: string;
+  logo_url?: string;
+  logo_domain?: string;
   has_seed_positions: boolean;
   track_count: number;
   offer_count: number;
@@ -67,6 +73,8 @@ export interface FlagshipEmployerItem {
   hq_city: string;
   campus_note: string;
   official_site: string;
+  logo_url?: string;
+  logo_domain?: string;
   master_id: number | null;
   offer_count: number;
   benchmark_count: number;
@@ -108,6 +116,10 @@ export interface OfferRecord {
   company: string;
   canonical_company?: string;
   official_site?: string;
+  parent_company?: string;
+  parent_official_site?: string;
+  logo_url?: string;
+  logo_domain?: string;
   ownership?: string;
   is_soe?: boolean;
   role: string;
@@ -148,6 +160,12 @@ export interface Job2027Record {
   matched_employer: string;
   matched_master_id: number | null;
   official_site?: string;
+  parent_company?: string;
+  parent_official_site?: string;
+  logo_url?: string;
+  logo_domain?: string;
+  apply_channel?: string;
+  apply_email?: string;
   has_flagship: boolean;
   ownership: string;
   finance_tag: string;
@@ -163,6 +181,8 @@ export interface Job2027Record {
   start_date: string;
   deadline_text: string;
   deadline_date: string;
+  days_left?: number | null;
+  is_expired?: boolean;
   source_url: string;
   apply_url: string;
   updated_date: string;
@@ -179,6 +199,7 @@ export interface JobsFacetsResponse {
   total: number;
   latest_count: number;
   urgent_count: number;
+  expired_count?: number;
   soe_count: number;
   intern_count: number;
   with_pay_hint: number;
@@ -211,6 +232,7 @@ export interface JobsSearchResponse {
   total_pages: number;
   slice_stats: {
     urgent_count: number;
+    expired_count?: number;
     with_pay_count: number;
   };
   items: Job2027Record[];
@@ -227,6 +249,10 @@ export interface EmployerDetailResponse {
     industry: string;
     hq_city: string;
     official_site: string;
+    parent_company?: string;
+    parent_official_site?: string;
+    logo_url?: string;
+    logo_domain?: string;
     source: string;
     campus_note: string;
     siblings: string[];
@@ -306,6 +332,10 @@ export interface DirectoryResponse {
     industry: string;
     hq_city: string;
     official_site: string;
+    parent_company?: string;
+    parent_official_site?: string;
+    logo_url?: string;
+    logo_domain?: string;
     source: string;
     has_seed_positions: boolean;
     track_count: number;
@@ -346,6 +376,10 @@ export interface RegionIndustrySalaryResponse {
     ownership: string;
     is_soe: boolean;
     official_site: string;
+    parent_company?: string;
+    parent_official_site?: string;
+    logo_url?: string;
+    logo_domain?: string;
     hq_city: string;
     has_seed_positions: boolean;
     cities: string[];
@@ -387,6 +421,10 @@ export interface RegionIndustryChainResponse {
       offer_count: number;
       has_seed_positions: boolean;
       official_site: string;
+      parent_company?: string;
+      parent_official_site?: string;
+      logo_url?: string;
+      logo_domain?: string;
     }>;
   }>;
 }
@@ -454,6 +492,11 @@ export interface TrackedApplication {
   company_name: string;
   matched_employer: string;
   matched_master_id: number | null;
+  official_site?: string;
+  parent_company?: string;
+  parent_official_site?: string;
+  logo_url?: string;
+  logo_domain?: string;
   ownership: string;
   position: string;
   city: string;
@@ -499,6 +542,8 @@ export interface CompareOfferItem {
   stock_discount_pct: number; // 股票保守折现率 %, 如 70%
   weekly_hours: number; // 实际每周工时, e.g. 42 (965), 50 (995), 58 (大小周), 66 (996)
   monthly_living_yuan: number; // 该城市估算租房+生活开支 (元/月)
+  separate_bonus_tax?: boolean; // 年终奖单独计税优惠（默认 true）
+  housing_rent_deduction?: boolean; // 租房专项附加扣除（默认 true，一二线1500/月）
   score_wlb: number; // 1-5
   score_growth: number; // 1-5
   score_stability: number; // 1-5
@@ -572,6 +617,15 @@ function buildQuery(params: Record<string, string | number | boolean | undefined
 
 export const api = {
   overview: () => fetchJson<OverviewResponse>('/api/overview'),
+  resolveLogo: (params: {
+    name: string;
+    matched?: string;
+    site?: string;
+    parent?: string;
+    parent_site?: string;
+    apply_url?: string;
+    source_url?: string;
+  }) => fetchJson<{ logo_url: string; logo_domain: string }>(`/api/logos/resolve${buildQuery(params)}`),
   employersCatalog: () => fetchJson<EmployersCatalogResponse>('/api/employers/catalog'),
   employersSuggest: (q: string, limit = 10) =>
     fetchJson<{ items: EmployerSuggestItem[] }>(`/api/employers/suggest${buildQuery({ q, limit })}`),
@@ -628,6 +682,7 @@ export const api = {
     ownership?: string;
     has_deadline?: boolean;
     has_pay?: boolean;
+    hide_expired?: boolean;
     keys?: string;
     sort?: string;
     page?: number;

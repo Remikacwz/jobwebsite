@@ -443,8 +443,12 @@ export function HomePage({
                     <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
                       <CompanyLogo
                         name={j.company_name}
+                        logoUrl={j.logo_url}
+                        logoDomain={j.logo_domain}
                         matchedEmployer={j.matched_employer}
                         officialSite={j.official_site}
+                        parentCompany={j.parent_company}
+                        parentOfficialSite={j.parent_official_site}
                         applyUrl={j.apply_url}
                         sourceUrl={j.source_url}
                         ownership={j.ownership}
@@ -523,7 +527,12 @@ export function HomePage({
                     className="vf-emp-chip"
                     onClick={() => onSelectEmployer(name)}
                   >
-                    <CompanyLogo name={name} size="xs" variant="velvet" />
+                    <CompanyLogo
+                      name={name}
+                      logoUrl={overview?.logo_map?.[name]}
+                      size="xs"
+                      variant="velvet"
+                    />
                     <span>{name}</span>
                   </button>
                 ))}

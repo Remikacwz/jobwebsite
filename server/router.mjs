@@ -36,6 +36,7 @@ import {
   queryRegionIndustryChain,
   queryRegionIndustrySalary,
 } from './regionIndustry.mjs';
+import { resolveEntityLogo, resolveLogoMapForNames } from './logos.mjs';
 
 function buildOverview() {
   const byMajor = new Map();
@@ -100,6 +101,12 @@ function buildOverview() {
       '华为', '字节跳动', '比亚迪', '中芯国际', '国家电网', '腾讯',
       '大疆', '宁德时代', '中国航天科技集团', '中电科14所', '恒瑞医药', '招商银行',
     ],
+    logo_map: resolveLogoMapForNames([
+      '华为', '华为海思', '字节跳动', '比亚迪', '中芯国际', '国家电网', '腾讯',
+      '大疆', '宁德时代', '中国航天科技集团', '中国航天科技', '中电科14所', '恒瑞医药', '招商银行',
+      '阿里巴巴', '美团', '小红书', '长鑫存储', '南方电网', '中国移动', '中国船舶',
+      '工商银行', '中国银行', '中信证券', '中金公司', '蚂蚁集团', '百度', '京东',
+    ]),
     featured_combos: [
       { region: '长三角', industry: 'semiconductor', label: '长三角 · 芯片半导体', mode: 'chain' },
       { region: '上海', industry: 'semiconductor', label: '上海 · 芯片半导体', mode: 'table' },
@@ -282,7 +289,38 @@ export function handleApiRequest(req, res) {
     }
 
     if (pathname === '/api/overview') {
-      sendJson(res, 200, overviewCache);
+      const liveJobs = getJobsOverviewStats();
+      sendJson(res, 200, {
+        ...overviewCache,
+        kpis: {
+          ...overviewCache.kpis,
+          jobs_2027_total: liveJobs.total,
+          jobs_2027_latest: liveJobs.latest_count,
+          jobs_2027_urgent: liveJobs.urgent_count,
+          jobs_2027_expired: liveJobs.expired_count,
+          jobs_2027_soe: liveJobs.soe_count,
+          jobs_2027_intern: liveJobs.intern_count,
+          jobs_2027_with_pay: liveJobs.with_pay_hint,
+          jobs_2027_latest_date: liveJobs.latest_publish_date,
+        },
+      });
+      return true;
+    }
+
+    if (pathname === '/api/logos/resolve') {
+      sendJson(
+        res,
+        200,
+        resolveEntityLogo({
+          name: sp.get('name') || '',
+          matchedEmployer: sp.get('matched') || '',
+          officialSite: sp.get('site') || '',
+          parentCompany: sp.get('parent') || '',
+          parentOfficialSite: sp.get('parent_site') || '',
+          applyUrl: sp.get('apply_url') || '',
+          sourceUrl: sp.get('source_url') || '',
+        })
+      );
       return true;
     }
 
@@ -375,6 +413,7 @@ export function handleApiRequest(req, res) {
           ownership: sp.get('ownership') || '',
           has_deadline: sp.get('has_deadline') === '1' || sp.get('has_deadline') === 'true',
           has_pay: sp.get('has_pay') === '1' || sp.get('has_pay') === 'true',
+          hide_expired: sp.get('hide_expired') === '1' || sp.get('hide_expired') === 'true',
           keys: sp.get('keys') || '',
           sort: sp.get('sort') || 'latest',
           page: Number(sp.get('page') || 1),

@@ -23,6 +23,40 @@ export const CITY_LIVING_PRESETS: Record<string, number> = {
   宁德: 3200,
 };
 
+// 2025/2026 各主要城市社保与公积金缴费基数上限参考（元/月）
+export const CITY_SOCIAL_CAP_PRESETS: Record<string, number> = {
+  上海: 36921,
+  北京: 35283,
+  深圳: 34860,
+  广州: 27501,
+  东莞: 26421,
+  杭州: 24930,
+  宁波: 24930,
+  天津: 24753,
+  苏州: 24042,
+  南京: 24042,
+  无锡: 24042,
+  成都: 22938,
+  西安: 22500,
+  武汉: 22434,
+  青岛: 22078,
+  济南: 22078,
+  重庆: 21793,
+  合肥: 21426,
+  宁德: 21000,
+  长沙: 20133,
+};
+
+// 住房租金专项附加扣除：直辖市/省会/计划单列市 1500元/月，百万人口以上城市 1100元/月，其余 800元/月
+const RENT_DEDUCTION_1500_CITIES = [
+  '北京', '上海', '深圳', '广州', '杭州', '南京', '宁波', '天津', '成都', '武汉',
+  '青岛', '西安', '合肥', '重庆', '济南', '长沙', '厦门', '大连', '郑州', '福州',
+  '沈阳', '哈尔滨', '长春', '昆明', '南昌', '贵阳', '南宁', '太原', '石家庄', '海口',
+  '呼和浩特', '乌鲁木齐', '兰州', '银川', '西宁', '拉萨',
+];
+
+const RENT_DEDUCTION_800_CITIES = ['宁德'];
+
 export const WORK_HOURS_PRESETS = [
   { label: '965 双休', hours: 42 },
   { label: '常规微加', hours: 46 },
@@ -49,9 +83,16 @@ export interface OfferMetrics {
   stockDiscountedAnnualWan: number;
   headlinePackageWan: number; // HR 口径首年总包
   waterRatioPct: number; // 一次性+股票在 HR 总包中占比 %
+  socialCapMonthly: number; // 当地社保/公积金月缴费基数上限（元/月）
   personalSocialWan: number;
   personalHousingWan: number;
   totalHousingWan: number; // 双边免税公积金
+  rentDeductionWan: number; // 住房租金专项附加扣除（万/年）
+  mergedTaxWan: number; // 合并计税估算个税（万/年）
+  separateTaxWan: number; // 年终奖单独计税估算个税（万/年）
+  bonusTaxSavedWan: number; // 单独计税相比合并计税可节税额（正值=单独计税更省，负值=并入计税更省）
+  usedSeparateBonusTax: boolean;
+  usedRentDeduction: boolean;
   annualTaxWan: number;
   netCashWan: number; // 税后实际到手现金
   welfareAnnualWan: number;
@@ -70,6 +111,25 @@ export function suggestCityLiving(city: string): number {
   return 4400;
 }
 
+export function suggestCitySocialCap(city: string): number {
+  const clean = String(city || '').trim().replace(/[市省]$/, '');
+  for (const [k, v] of Object.entries(CITY_SOCIAL_CAP_PRESETS)) {
+    if (clean.includes(k)) return v;
+  }
+  return 24000;
+}
+
+export function suggestCityRentDeductionMonthly(city: string): number {
+  const clean = String(city || '').trim().replace(/[市省]$/, '');
+  if (RENT_DEDUCTION_1500_CITIES.some((k) => clean.includes(k))) return 1500;
+  if (RENT_DEDUCTION_800_CITIES.some((k) => clean.includes(k))) return 800;
+  return 1100;
+}
+
+export function suggestCityRentDeductionWan(city: string): number {
+  return (suggestCityRentDeductionMonthly(city) * 12) / 10000;
+}
+
 /**
  * China comprehensive individual income tax (annual, unit: 万元)
  */
@@ -84,7 +144,43 @@ function calcChinaIncomeTaxWan(taxableWan: number): number {
   return taxableWan * 0.45 - 18.192;
 }
 
+/**
+ * China separate year-end bonus tax table (全年一次性奖金单独计税, unit: 万元)
+ * 按「年终奖 / 12」对照月度综合所得税率表确定税率与速算扣除数
+ */
+export function calcSeparateBonusTaxWan(bonusWan: number): number {
+  if (bonusWan <= 0) return 0;
+  const bonusYuan = bonusWan * 10000;
+  const monthlyAvg = bonusYuan / 12;
+  let rate = 0.03;
+  let quick = 0;
+  if (monthlyAvg <= 3000) {
+    rate = 0.03;
+    quick = 0;
+  } else if (monthlyAvg <= 12000) {
+    rate = 0.1;
+    quick = 210;
+  } else if (monthlyAvg <= 25000) {
+    rate = 0.2;
+    quick = 1410;
+  } else if (monthlyAvg <= 35000) {
+    rate = 0.25;
+    quick = 2660;
+  } else if (monthlyAvg <= 55000) {
+    rate = 0.3;
+    quick = 4410;
+  } else if (monthlyAvg <= 80000) {
+    rate = 0.35;
+    quick = 7160;
+  } else {
+    rate = 0.45;
+    quick = 15160;
+  }
+  return Math.max(0, (bonusYuan * rate - quick) / 10000);
+}
+
 const r1 = (n: number) => Math.round(n * 10) / 10;
+const r2 = (n: number) => Math.round(n * 100) / 100;
 const r0 = (n: number) => Math.round(n);
 
 export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
@@ -101,6 +197,8 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
   const stockDiscount = Math.min(100, Math.max(0, Number(item.stock_discount_pct) || 70));
   const weeklyHours = Math.max(20, Number(item.weekly_hours) || 45);
   const livingY = Math.max(0, Number(item.monthly_living_yuan) || 0);
+  const usedSeparateBonusTax = item.separate_bonus_tax ?? true;
+  const usedRentDeduction = item.housing_rent_deduction ?? true;
 
   const fixedBaseWan = (monthlyK * Math.min(months, 12)) / 10;
   const allowanceAnnualWan = (allowanceY * 12) / 10000;
@@ -117,17 +215,27 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
       ? ((signOn + stockNominalAnnualWan) / headlinePackageWan) * 100
       : 0;
 
-  // Capped monthly base (~36,000 yuan/month ceiling in Tier-1 cities)
+  // City-specific social security & housing fund ceiling
+  const socialCapMonthly = suggestCitySocialCap(item.city);
   const monthlyYuan = monthlyK * 1000;
-  const cappedSocialMonthly = Math.min(monthlyYuan, 36000);
-  const cappedHousingMonthly = Math.min(monthlyYuan * housingBaseRatio, 36000);
+  const cappedSocialMonthly = Math.min(monthlyYuan, socialCapMonthly);
+  const cappedHousingMonthly = Math.min(monthlyYuan * housingBaseRatio, socialCapMonthly);
 
   const personalSocialWan = (cappedSocialMonthly * 12 * 0.105) / 10000;
   const personalHousingWan = (cappedHousingMonthly * 12 * (housingRate / 100)) / 10000;
   const totalHousingWan = personalHousingWan * 2;
+  const rentDeductionWan = usedRentDeduction ? suggestCityRentDeductionWan(item.city) : 0;
 
-  const taxableWan = Math.max(0, cashAnnualWan - 6 - personalSocialWan - personalHousingWan);
-  const annualTaxWan = calcChinaIncomeTaxWan(taxableWan);
+  const baseDeductionsWan = 6 + personalSocialWan + personalHousingWan + rentDeductionWan;
+  const mergedTaxableWan = Math.max(0, cashAnnualWan - baseDeductionsWan);
+  const mergedTaxWan = calcChinaIncomeTaxWan(mergedTaxableWan);
+
+  const fixedTaxableWan = Math.max(0, fixedCashWan - baseDeductionsWan);
+  const separateTaxWan =
+    calcChinaIncomeTaxWan(fixedTaxableWan) + calcSeparateBonusTaxWan(bonusCashWan);
+
+  const annualTaxWan = usedSeparateBonusTax ? separateTaxWan : mergedTaxWan;
+  const bonusTaxSavedWan = mergedTaxWan - separateTaxWan;
   const netCashWan = Math.max(0, cashAnnualWan - personalSocialWan - personalHousingWan - annualTaxWan);
 
   const welfareAnnualWan = (welfareY * 12) / 10000;
@@ -151,9 +259,16 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
     stockDiscountedAnnualWan: r1(stockDiscountedAnnualWan),
     headlinePackageWan: r1(headlinePackageWan),
     waterRatioPct: r0(waterRatioPct),
+    socialCapMonthly,
     personalSocialWan: r1(personalSocialWan),
     personalHousingWan: r1(personalHousingWan),
     totalHousingWan: r1(totalHousingWan),
+    rentDeductionWan: r2(rentDeductionWan),
+    mergedTaxWan: r1(mergedTaxWan),
+    separateTaxWan: r1(separateTaxWan),
+    bonusTaxSavedWan: r2(bonusTaxSavedWan),
+    usedSeparateBonusTax,
+    usedRentDeduction,
     annualTaxWan: r1(annualTaxWan),
     netCashWan: r1(netCashWan),
     welfareAnnualWan: r1(welfareAnnualWan),
@@ -163,6 +278,37 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
     threeYearRealWan: r1(threeYearRealWan),
     hourlyWageYuan: r0(hourlyWageYuan),
   };
+}
+
+export const RADAR_AXIS_LABELS = [
+  '3年总价值',
+  '年净存款',
+  '税后时薪',
+  'WLB 舒适',
+  '成长与稳定',
+] as const;
+
+export function computeOfferRadarSeries(
+  offers: CompareOfferItem[],
+  metricsList: OfferMetrics[]
+): number[][] {
+  if (!offers.length) return [];
+  const max3y = Math.max(40, ...metricsList.map((m) => m.threeYearRealWan));
+  const maxHourly = Math.max(80, ...metricsList.map((m) => m.hourlyWageYuan));
+  const minSav = Math.min(0, ...metricsList.map((m) => m.annualSavingsWan));
+  const maxSavSpan = Math.max(12, ...metricsList.map((m) => m.annualSavingsWan - minSav));
+
+  return offers.map((o, i) => {
+    const m = metricsList[i];
+    const clamp = (v: number) => Math.max(8, Math.min(100, Math.round(v)));
+    return [
+      clamp((m.threeYearRealWan / max3y) * 100),
+      clamp(((m.annualSavingsWan - minSav) / maxSavSpan) * 100),
+      clamp((m.hourlyWageYuan / maxHourly) * 100),
+      clamp(((o.score_wlb || 3) / 5) * 100),
+      clamp((((o.score_growth || 3) * 0.65 + (o.score_stability || 3) * 0.35) / 5) * 100),
+    ];
+  });
 }
 
 export function computeCompositeScores(
@@ -235,6 +381,8 @@ export function createEmptyOffer(idx: number): CompareOfferItem {
     stock_discount_pct: 70,
     weekly_hours: 48,
     monthly_living_yuan: 6800,
+    separate_bonus_tax: true,
+    housing_rent_deduction: true,
     score_wlb: 3,
     score_growth: 4,
     score_stability: 3,
@@ -264,6 +412,8 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     stock_discount_pct: 70,
     weekly_hours: 54,
     monthly_living_yuan: 6200,
+    separate_bonus_tax: true,
+    housing_rent_deduction: true,
     score_wlb: 2,
     score_growth: 5,
     score_stability: 4,
@@ -290,6 +440,8 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     stock_discount_pct: 70,
     weekly_hours: 56,
     monthly_living_yuan: 6800,
+    separate_bonus_tax: true,
+    housing_rent_deduction: true,
     score_wlb: 2,
     score_growth: 5,
     score_stability: 3,
@@ -316,6 +468,8 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     stock_discount_pct: 70,
     weekly_hours: 42,
     monthly_living_yuan: 3600,
+    separate_bonus_tax: true,
+    housing_rent_deduction: true,
     score_wlb: 5,
     score_growth: 3,
     score_stability: 5,

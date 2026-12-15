@@ -198,7 +198,11 @@ export function CommandPalette({
                   <div className="cmdk-row-left">
                     <CompanyLogo
                       name={item.name}
+                      logoUrl={item.logo_url}
+                      logoDomain={item.logo_domain}
                       officialSite={item.official_site}
+                      parentCompany={item.parent_company}
+                      parentOfficialSite={item.parent_official_site}
                       ownership={item.ownership}
                       industry={item.industry}
                       size="sm"

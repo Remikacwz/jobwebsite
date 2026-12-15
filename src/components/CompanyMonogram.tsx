@@ -1,35 +1,15 @@
-import { useEffect, useMemo, useState } from 'react';
-import companyDomains from '../data/companyDomains.json';
-import logoManifest from '../data/logoManifest.json';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { api } from '../api/client';
 
 export type MonogramTone = 'plum' | 'gold' | 'obsidian';
 export type LogoSize = 'xs' | 'sm' | 'md' | 'lg';
 
-const EXACT_MAP: Record<string, string> = {};
-for (const [k, v] of Object.entries(companyDomains.exact || {})) {
-  EXACT_MAP[k.trim().toLowerCase()] = v;
-}
-
-const PREFIX_LIST: Array<[string, string]> = (companyDomains.prefix || []) as Array<[string, string]>;
-const BLOCKED_HOSTS = new Set<string>(companyDomains.blockedHosts || []);
-const MANIFEST: Record<string, string> = logoManifest as Record<string, string>;
-
-const MULTI_TLDS = new Set([
-  'com.cn',
-  'org.cn',
-  'gov.cn',
-  'net.cn',
-  'ac.cn',
-  'edu.cn',
-  'co.jp',
-  'co.uk',
-  'com.hk',
-  'com.tw',
-]);
-
 // Session-level caches so scrolling/tab switching never flickers or re-requests dead URLs
 const verifiedRemoteCache = new Map<string, string>();
 const exhaustedDomainCache = new Set<string>();
+const loadedSrcCache = new Set<string>();
+const resolvedApiCache = new Map<string, { logo_url: string; logo_domain: string }>();
+const inflightResolve = new Map<string, Promise<{ logo_url: string; logo_domain: string }>>();
 
 export function resolveCompanyTone(ownership?: string, industry?: string, name = ''): MonogramTone {
   const o = (ownership || '').toLowerCase();
@@ -75,106 +55,60 @@ function extractInitial(name: string): string {
   return /[a-zA-Z]/.test(ch) ? ch.toUpperCase() : ch;
 }
 
-function extractRootDomain(raw?: string, allowBlocked = false): string {
-  if (!raw) return '';
-  let s = raw.trim();
-  if (!s) return '';
-  if (!/^https?:\/\//i.test(s)) {
-    if (!s.includes('.') || /\s/.test(s)) return '';
-    s = `https://${s}`;
+function buildCandidates(logoUrl: string, logoDomain: string): string[] {
+  if (logoUrl) {
+    return [logoUrl, `${logoUrl}?retry=1`];
   }
-  try {
-    const u = new URL(s);
-    const host = u.hostname.toLowerCase().replace(/^www\./, '');
-    if (!host || !host.includes('.') || /^\d+\.\d+\.\d+\.\d+$/.test(host)) return '';
-    const parts = host.split('.');
-    const last2 = parts.slice(-2).join('.');
-    const root = MULTI_TLDS.has(last2) && parts.length >= 3 ? parts.slice(-3).join('.') : last2;
-    if (!allowBlocked && (BLOCKED_HOSTS.has(host) || BLOCKED_HOSTS.has(root))) {
-      return '';
-    }
-    return root;
-  } catch {
-    return '';
-  }
-}
-
-export function resolveCompanyDomain({
-  name,
-  matchedEmployer,
-  officialSite,
-  applyUrl,
-  sourceUrl,
-}: {
-  name: string;
-  matchedEmployer?: string;
-  officialSite?: string;
-  applyUrl?: string;
-  sourceUrl?: string;
-}): string {
-  const namesToCheck = [matchedEmployer, name]
-    .filter((x): x is string => Boolean(x && x.trim()))
-    .flatMap((raw) => {
-      const t = raw.trim();
-      const noParen = t.replace(/[(（].*?[)）]/g, '').trim();
-      return noParen && noParen !== t ? [t, noParen] : [t];
-    });
-
-  // 1. Exact curated brand match
-  for (const cand of namesToCheck) {
-    const hit = EXACT_MAP[cand.toLowerCase()];
-    if (hit) return hit;
-  }
-
-  // 2. Prefix / parent-group brand match (e.g. 华为技术有限公司 -> huawei.com, 中国电科27所 -> cetc.com.cn)
-  for (const cand of namesToCheck) {
-    for (const [prefix, domain] of PREFIX_LIST) {
-      if (cand.includes(prefix)) {
-        return domain;
-      }
-    }
-  }
-
-  // 3. Official corporate website from index.db (allow known brand sites even if in blocked social list)
-  const fromOfficial = extractRootDomain(officialSite, true);
-  if (fromOfficial && !['qq.com', 'weixin.qq.com', 'wjx.cn'].includes(fromOfficial)) {
-    return fromOfficial;
-  }
-
-  // 4. Corporate apply_url / source_url (strictly excludes ATS / WeChat / survey platforms)
-  const fromApply = extractRootDomain(applyUrl, false);
-  if (fromApply) return fromApply;
-
-  const fromSource = extractRootDomain(sourceUrl, false);
-  if (fromSource) return fromSource;
-
-  return '';
-}
-
-function buildCandidates(domain: string): string[] {
-  if (!domain) return [];
-  const localAsset = MANIFEST[domain];
-  if (localAsset) {
-    return [localAsset];
-  }
-  const cached = verifiedRemoteCache.get(domain);
-  if (cached) {
-    return [cached];
-  }
-  if (exhaustedDomainCache.has(domain)) {
-    return [];
-  }
+  if (!logoDomain) return [];
+  const cached = verifiedRemoteCache.get(logoDomain);
+  if (cached) return [cached];
+  if (exhaustedDomainCache.has(logoDomain)) return [];
   return [
-    `https://favicon.im/${encodeURIComponent(domain)}?larger=true`,
-    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(domain)}&sz=128`,
-    `https://${domain}/favicon.ico`,
+    `https://favicon.im/${encodeURIComponent(logoDomain)}?larger=true`,
+    `https://www.google.com/s2/favicons?domain=${encodeURIComponent(logoDomain)}&sz=128`,
+    `https://${logoDomain}/favicon.ico`,
   ];
+}
+
+function resolveViaApiOnce(
+  lookupKey: string,
+  params: {
+    name: string;
+    matched?: string;
+    site?: string;
+    parent?: string;
+    parent_site?: string;
+    apply_url?: string;
+    source_url?: string;
+  }
+): Promise<{ logo_url: string; logo_domain: string }> {
+  const cached = resolvedApiCache.get(lookupKey);
+  if (cached) return Promise.resolve(cached);
+  const existing = inflightResolve.get(lookupKey);
+  if (existing) return existing;
+  const p = api
+    .resolveLogo(params)
+    .then((res) => {
+      const normalized = { logo_url: res.logo_url || '', logo_domain: res.logo_domain || '' };
+      resolvedApiCache.set(lookupKey, normalized);
+      return normalized;
+    })
+    .catch(() => ({ logo_url: '', logo_domain: '' }))
+    .finally(() => {
+      inflightResolve.delete(lookupKey);
+    });
+  inflightResolve.set(lookupKey, p);
+  return p;
 }
 
 export interface CompanyLogoProps {
   name: string;
+  logoUrl?: string;
+  logoDomain?: string;
   matchedEmployer?: string;
   officialSite?: string;
+  parentCompany?: string;
+  parentOfficialSite?: string;
   applyUrl?: string;
   sourceUrl?: string;
   ownership?: string;
@@ -185,8 +119,12 @@ export interface CompanyLogoProps {
 
 export function CompanyLogo({
   name,
+  logoUrl,
+  logoDomain,
   matchedEmployer,
   officialSite,
+  parentCompany,
+  parentOfficialSite,
   applyUrl,
   sourceUrl,
   ownership,
@@ -194,43 +132,136 @@ export function CompanyLogo({
   size = 'md',
   variant = 'light',
 }: CompanyLogoProps) {
-  const domain = useMemo(
-    () =>
-      resolveCompanyDomain({
-        name,
-        matchedEmployer,
-        officialSite,
-        applyUrl,
-        sourceUrl,
-      }),
-    [name, matchedEmployer, officialSite, applyUrl, sourceUrl]
-  );
+  // Server already resolved when logoUrl or logoDomain was explicitly passed (even as empty string '')
+  const serverProvided = logoUrl !== undefined || logoDomain !== undefined;
+  const lookupKey = serverProvided
+    ? ''
+    : `${name.trim()}|${matchedEmployer || ''}|${officialSite || ''}|${parentCompany || ''}|${parentOfficialSite || ''}`;
 
-  const candidates = useMemo(() => buildCandidates(domain), [domain]);
-  const [candIdx, setCandIdx] = useState(0);
-  const [imgReady, setImgReady] = useState(false);
+  const [asyncRes, setAsyncRes] = useState<{
+    key: string;
+    logo_url: string;
+    logo_domain: string;
+  } | null>(() => {
+    if (!lookupKey) return null;
+    const hit = resolvedApiCache.get(lookupKey);
+    return hit ? { key: lookupKey, ...hit } : null;
+  });
 
   useEffect(() => {
-    setCandIdx(0);
-    setImgReady(false);
-  }, [domain]);
+    if (serverProvided || !name.trim() || !lookupKey) return;
+    const cached = resolvedApiCache.get(lookupKey);
+    if (cached) {
+      setAsyncRes({ key: lookupKey, ...cached });
+      return;
+    }
+    let alive = true;
+    resolveViaApiOnce(lookupKey, {
+      name: name.trim(),
+      matched: matchedEmployer,
+      site: officialSite,
+      parent: parentCompany,
+      parent_site: parentOfficialSite,
+      apply_url: applyUrl,
+      source_url: sourceUrl,
+    }).then((res) => {
+      if (alive) setAsyncRes({ key: lookupKey, ...res });
+    });
+    return () => {
+      alive = false;
+    };
+  }, [
+    serverProvided,
+    lookupKey,
+    name,
+    matchedEmployer,
+    officialSite,
+    parentCompany,
+    parentOfficialSite,
+    applyUrl,
+    sourceUrl,
+  ]);
 
+  const effectiveLogoUrl = serverProvided
+    ? logoUrl || ''
+    : asyncRes?.key === lookupKey
+      ? asyncRes.logo_url
+      : '';
+  const effectiveDomain = serverProvided
+    ? logoDomain || ''
+    : asyncRes?.key === lookupKey
+      ? asyncRes.logo_domain
+      : '';
+
+  const cacheKey = effectiveLogoUrl || effectiveDomain;
+  const candidates = useMemo(
+    () => buildCandidates(effectiveLogoUrl, effectiveDomain),
+    [effectiveLogoUrl, effectiveDomain]
+  );
+
+  const [state, setState] = useState<{ cacheKey: string; candIdx: number; imgReady: boolean }>(() => {
+    const first = candidates[0] || '';
+    return {
+      cacheKey,
+      candIdx: 0,
+      imgReady: Boolean(first && loadedSrcCache.has(first)),
+    };
+  });
+
+  let candIdx = state.candIdx;
+  let imgReady = state.imgReady;
+  if (state.cacheKey !== cacheKey) {
+    const first = candidates[0] || '';
+    candIdx = 0;
+    imgReady = Boolean(first && loadedSrcCache.has(first));
+    setState({ cacheKey, candIdx, imgReady });
+  }
+
+  const imgRef = useRef<HTMLImageElement | null>(null);
   const tone = resolveCompanyTone(ownership, industry, matchedEmployer || name);
   const initial = extractInitial(matchedEmployer || name);
   const activeSrc = candIdx < candidates.length ? candidates[candIdx] : '';
   const isLocal = activeSrc.startsWith('/logos/');
 
   function advanceSource() {
-    setImgReady(false);
     if (candIdx + 1 < candidates.length) {
-      setCandIdx((i) => i + 1);
+      const nextSrc = candidates[candIdx + 1];
+      setState({
+        cacheKey,
+        candIdx: candIdx + 1,
+        imgReady: Boolean(nextSrc && loadedSrcCache.has(nextSrc)),
+      });
     } else {
-      if (domain && !MANIFEST[domain]) {
-        exhaustedDomainCache.add(domain);
+      if (effectiveDomain && !effectiveLogoUrl) {
+        exhaustedDomainCache.add(effectiveDomain);
       }
-      setCandIdx(candidates.length);
+      setState({ cacheKey, candIdx: candidates.length, imgReady: false });
     }
   }
+
+  useEffect(() => {
+    const img = imgRef.current;
+    if (!img || !activeSrc || imgReady) return;
+    if (
+      img.complete &&
+      (isLocal ? img.naturalWidth > 0 : img.naturalWidth >= 16 && img.naturalHeight >= 16)
+    ) {
+      const isGoogleSmall =
+        !isLocal &&
+        activeSrc.includes('google.com/s2/favicons') &&
+        img.naturalWidth <= 16 &&
+        img.naturalHeight <= 16;
+      if (!isGoogleSmall) {
+        loadedSrcCache.add(activeSrc);
+        if (effectiveDomain && !isLocal) {
+          verifiedRemoteCache.set(effectiveDomain, activeSrc);
+        }
+        setState((s) =>
+          s.cacheKey === cacheKey && s.candIdx === candIdx ? { ...s, imgReady: true } : s
+        );
+      }
+    }
+  }, [activeSrc, cacheKey, candIdx, effectiveDomain, imgReady, isLocal]);
 
   return (
     <span
@@ -242,30 +273,34 @@ export function CompanyLogo({
       {!imgReady && <span className="monogram-letter">{initial}</span>}
       {activeSrc && (
         <img
+          ref={imgRef}
           key={activeSrc}
           src={activeSrc}
           alt=""
           className={`company-logo-img ${imgReady ? 'is-loaded' : ''}`}
           loading={isLocal ? 'eager' : 'lazy'}
-          decoding="async"
-          referrerPolicy="no-referrer"
+          decoding={isLocal ? 'sync' : 'async'}
+          referrerPolicy={isLocal ? undefined : 'no-referrer'}
           onLoad={(e) => {
             const img = e.currentTarget;
-            // Reject Google S2's 16x16 generic grey globe placeholder or broken 0x0 responses
             if (
-              img.naturalWidth < 16 ||
-              img.naturalHeight < 16 ||
-              (activeSrc.includes('google.com/s2/favicons') &&
-                img.naturalWidth <= 16 &&
-                img.naturalHeight <= 16)
+              !isLocal &&
+              (img.naturalWidth < 16 ||
+                img.naturalHeight < 16 ||
+                (activeSrc.includes('google.com/s2/favicons') &&
+                  img.naturalWidth <= 16 &&
+                  img.naturalHeight <= 16))
             ) {
               advanceSource();
               return;
             }
-            if (domain && !isLocal) {
-              verifiedRemoteCache.set(domain, activeSrc);
+            loadedSrcCache.add(activeSrc);
+            if (effectiveDomain && !isLocal) {
+              verifiedRemoteCache.set(effectiveDomain, activeSrc);
             }
-            setImgReady(true);
+            setState((s) =>
+              s.cacheKey === cacheKey && s.candIdx === candIdx ? { ...s, imgReady: true } : s
+            );
           }}
           onError={advanceSource}
         />

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
 import {
   api,
   type ApplicationInput,
@@ -6,44 +6,99 @@ import {
   type TrackerListResponse,
   type UserProfile,
 } from './api/client';
-import { CommandPalette } from './components/CommandPalette';
-import { EmployerDrawer } from './components/EmployerDrawer';
 import { Header, type NavTab } from './components/Header';
 import { MobileTabBar } from './components/MobileTabBar';
 import { GlassToast, type ToastNotice } from './components/MotionPrimitives';
-import { OfferDrawer } from './components/OfferDrawer';
-import { ProfileModal } from './components/ProfileModal';
-import { EmployersPage } from './pages/EmployersPage';
 import { HomePage } from './pages/HomePage';
-import { JobsPage } from './pages/JobsPage';
-import { OfferComparePage } from './pages/OfferComparePage';
-import { OffersPage } from './pages/OffersPage';
-import { RegionIndustryPage } from './pages/RegionIndustryPage';
-import { TrackerPage } from './pages/TrackerPage';
+import {
+  parseHashRoute,
+  patchCurrentHashParams,
+  pushHashRoute,
+  type TrackerBoardView,
+} from './utils/urlState';
+
+// Route-level code splitting for non-home pages & global drawers/modals
+const JobsPage = lazy(() => import('./pages/JobsPage').then((m) => ({ default: m.JobsPage })));
+const TrackerPage = lazy(() =>
+  import('./pages/TrackerPage').then((m) => ({ default: m.TrackerPage }))
+);
+const OfferComparePage = lazy(() =>
+  import('./pages/OfferComparePage').then((m) => ({ default: m.OfferComparePage }))
+);
+const EmployersPage = lazy(() =>
+  import('./pages/EmployersPage').then((m) => ({ default: m.EmployersPage }))
+);
+const RegionIndustryPage = lazy(() =>
+  import('./pages/RegionIndustryPage').then((m) => ({ default: m.RegionIndustryPage }))
+);
+const OffersPage = lazy(() =>
+  import('./pages/OffersPage').then((m) => ({ default: m.OffersPage }))
+);
+const EmployerDrawer = lazy(() =>
+  import('./components/EmployerDrawer').then((m) => ({ default: m.EmployerDrawer }))
+);
+const OfferDrawer = lazy(() =>
+  import('./components/OfferDrawer').then((m) => ({ default: m.OfferDrawer }))
+);
+const ProfileModal = lazy(() =>
+  import('./components/ProfileModal').then((m) => ({ default: m.ProfileModal }))
+);
+const CommandPalette = lazy(() =>
+  import('./components/CommandPalette').then((m) => ({ default: m.CommandPalette }))
+);
+
+function readInitialRoute() {
+  const parsed = parseHashRoute();
+  const tv = parsed.params.get('view');
+  const trackerView: TrackerBoardView =
+    tv === 'table' || tv === 'calendar' || tv === 'schedule' ? tv : 'kanban';
+  const riMode = parsed.params.get('mode') === 'chain' ? 'chain' : 'table';
+  return {
+    tab: parsed.tab,
+    jobsView: parsed.tab === 'jobs' ? parsed.params.get('view') || '全部岗位' : '全部岗位',
+    trackerView,
+    riPreset: {
+      region: parsed.tab === 'regionIndustry' ? parsed.params.get('region') || '上海' : '上海',
+      industry:
+        parsed.tab === 'regionIndustry'
+          ? parsed.params.get('industry') || 'semiconductor'
+          : 'semiconductor',
+      mode: riMode as 'table' | 'chain',
+    },
+    offerMajor: parsed.tab === 'offers' ? parsed.params.get('major') || '' : '',
+    drawerEmployer: parsed.employerName
+      ? { name: parsed.employerName, id: parsed.employerId }
+      : null,
+    drawerOfferId: parsed.offerId,
+  };
+}
 
 export function App() {
-  const [activeTab, setActiveTab] = useState<NavTab>('home');
+  const init = useMemo(() => readInitialRoute(), []);
+  const [activeTab, setActiveTab] = useState<NavTab>(init.tab);
 
   // Shared personalized profile & SQLite application tracker state
   const [profile, setProfile] = useState<UserProfile | null>(null);
   const [trackerData, setTrackerData] = useState<TrackerListResponse | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
 
-  // Cross-page deep-link state
-  const [jobsViewPreset, setJobsViewPreset] = useState('全部岗位');
-  const [trackerInitialView, setTrackerInitialView] = useState<'kanban' | 'table' | 'calendar' | 'schedule'>('kanban');
+  // Cross-page deep-link state (hydrated from URL hash)
+  const [jobsViewPreset, setJobsViewPreset] = useState(init.jobsView);
+  const [trackerInitialView, setTrackerInitialView] = useState<TrackerBoardView>(init.trackerView);
   const [jobsProfileSeq, setJobsProfileSeq] = useState(0);
   const [offersProfileSeq, setOffersProfileSeq] = useState(0);
   const [riPreset, setRiPreset] = useState<{
     region: string;
     industry: string;
     mode: 'table' | 'chain';
-  }>({ region: '上海', industry: 'semiconductor', mode: 'table' });
-  const [offerMajorPreset, setOfferMajorPreset] = useState('');
+  }>(init.riPreset);
+  const [offerMajorPreset, setOfferMajorPreset] = useState(init.offerMajor);
 
   // Global slide-over drawers, ⌘K Command Palette & tactile Toast feedback
-  const [drawerEmployer, setDrawerEmployer] = useState<{ name: string; id?: number } | null>(null);
-  const [drawerOfferId, setDrawerOfferId] = useState<number | null>(null);
+  const [drawerEmployer, setDrawerEmployer] = useState<{ name: string; id?: number } | null>(
+    init.drawerEmployer
+  );
+  const [drawerOfferId, setDrawerOfferId] = useState<number | null>(init.drawerOfferId);
   const [cmdkOpen, setCmdkOpen] = useState(false);
   const [badgePulseKey, setBadgePulseKey] = useState(0);
   const [toast, setToast] = useState<ToastNotice | null>(null);
@@ -54,6 +109,26 @@ export function App() {
     window.setTimeout(() => {
       setToast((curr) => (curr && curr.id === id ? null : curr));
     }, 3400);
+  }, []);
+
+  // Listen to browser Back/Forward & direct URL hash changes
+  useEffect(() => {
+    const syncFromHash = () => {
+      const next = readInitialRoute();
+      setActiveTab(next.tab);
+      if (next.tab === 'jobs') setJobsViewPreset(next.jobsView);
+      if (next.tab === 'tracker') setTrackerInitialView(next.trackerView);
+      if (next.tab === 'regionIndustry') setRiPreset(next.riPreset);
+      if (next.tab === 'offers') setOfferMajorPreset(next.offerMajor);
+      setDrawerEmployer(next.drawerEmployer);
+      setDrawerOfferId(next.drawerOfferId);
+    };
+    window.addEventListener('hashchange', syncFromHash);
+    window.addEventListener('popstate', syncFromHash);
+    return () => {
+      window.removeEventListener('hashchange', syncFromHash);
+      window.removeEventListener('popstate', syncFromHash);
+    };
   }, []);
 
   useEffect(() => {
@@ -105,8 +180,7 @@ export function App() {
       detail: `${payload.company_name}${payload.position ? ` · ${payload.position.slice(0, 18)}` : ''}`,
       actionLabel: '查看投递台',
       onAction: () => {
-        setActiveTab('tracker');
-        window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
+        navigateTab('tracker');
       },
     });
   }
@@ -147,10 +221,32 @@ export function App() {
 
   function openEmployer(name: string, id?: number) {
     setDrawerEmployer({ name, id });
+    patchCurrentHashParams({ employer: name, employerId: id, offer: undefined }, false);
   }
 
-  function navigateTab(tab: NavTab) {
+  function closeEmployer() {
+    setDrawerEmployer(null);
+    patchCurrentHashParams({ employer: undefined, employerId: undefined }, true);
+  }
+
+  function openOffer(chunkId: number) {
+    setDrawerOfferId(chunkId);
+    patchCurrentHashParams({ offer: chunkId }, false);
+  }
+
+  function closeOffer() {
+    setDrawerOfferId(null);
+    patchCurrentHashParams({ offer: undefined }, true);
+  }
+
+  function navigateTab(
+    tab: NavTab,
+    params: Record<string, string | number | boolean | undefined | null> = {}
+  ) {
     setActiveTab(tab);
+    setDrawerEmployer(null);
+    setDrawerOfferId(null);
+    pushHashRoute(tab, params, false);
     window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
   }
 
@@ -160,7 +256,7 @@ export function App() {
         activeTab={activeTab}
         trackerCount={trackerData?.active_count ?? 0}
         badgePulseKey={badgePulseKey}
-        onTabChange={navigateTab}
+        onTabChange={(tab) => navigateTab(tab)}
         onOpenCommandPalette={() => setCmdkOpen(true)}
       />
 
@@ -169,103 +265,105 @@ export function App() {
           <HomePage
             profile={profile}
             trackerData={trackerData}
-            onNavigate={navigateTab}
+            onNavigate={(tab) => navigateTab(tab)}
             onSelectEmployer={(name) => openEmployer(name)}
             onOpenCommandPalette={() => setCmdkOpen(true)}
             onOpenRegionIndustry={(region, industry, mode) => {
               setRiPreset({ region, industry, mode });
-              navigateTab('regionIndustry');
+              navigateTab('regionIndustry', { region, industry, mode });
             }}
             onOpenOffersByMajor={(majorGroup) => {
               setOfferMajorPreset(majorGroup);
-              navigateTab('offers');
+              navigateTab('offers', { major: majorGroup });
             }}
             onOpenJobsView={(view) => {
               setJobsViewPreset(view);
-              navigateTab('jobs');
+              navigateTab('jobs', { view: view === '全部岗位' ? undefined : view });
             }}
             onOpenTrackerCalendar={() => {
               setTrackerInitialView('calendar');
-              navigateTab('tracker');
+              navigateTab('tracker', { view: 'calendar' });
             }}
             onOpenProfileModal={() => setProfileModalOpen(true)}
           />
         )}
 
-        {activeTab === 'jobs' && (
-          <JobsPage
-            initialView={jobsViewPreset}
-            autoApplyProfileSeq={jobsProfileSeq}
-            profile={profile}
-            trackedByJobKey={trackedByJobKey}
-            totalTrackedCount={trackerData?.total ?? 0}
-            onTrackJob={handleCreateApplication}
-            onUpdateApplication={handleUpdateApplication}
-            onOpenProfileModal={() => setProfileModalOpen(true)}
-            onGoTracker={() => setActiveTab('tracker')}
-            onSelectEmployer={(name, id) => openEmployer(name, id)}
-          />
-        )}
+        <Suspense fallback={<div className="loading-state">正在加载页面模块…</div>}>
+          {activeTab === 'jobs' && (
+            <JobsPage
+              initialView={jobsViewPreset}
+              autoApplyProfileSeq={jobsProfileSeq}
+              profile={profile}
+              trackedByJobKey={trackedByJobKey}
+              totalTrackedCount={trackerData?.total ?? 0}
+              onTrackJob={handleCreateApplication}
+              onUpdateApplication={handleUpdateApplication}
+              onOpenProfileModal={() => setProfileModalOpen(true)}
+              onGoTracker={() => navigateTab('tracker')}
+              onSelectEmployer={(name, id) => openEmployer(name, id)}
+            />
+          )}
 
-        {activeTab === 'tracker' && (
-          <TrackerPage
-            key={trackerInitialView}
-            initialView={trackerInitialView}
-            profile={profile}
-            trackerData={trackerData}
-            trackedByJobKey={trackedByJobKey}
-            onOpenProfileModal={() => setProfileModalOpen(true)}
-            onCreateApplication={handleCreateApplication}
-            onUpdateApplication={handleUpdateApplication}
-            onDeleteApplication={handleDeleteApplication}
-            onImportApplications={handleImportApplications}
-            onSelectEmployer={(name, id) => openEmployer(name, id)}
-            onGoJobsWithProfile={() => {
-              setActiveTab('jobs');
-              setJobsProfileSeq((s) => s + 1);
-            }}
-            onGoOffersWithProfile={() => {
-              setActiveTab('offers');
-              setOffersProfileSeq((s) => s + 1);
-            }}
-            onGoJobsAll={() => {
-              setJobsViewPreset('全部岗位');
-              setActiveTab('jobs');
-            }}
-            onGoCompare={() => setActiveTab('compare')}
-          />
-        )}
+          {activeTab === 'tracker' && (
+            <TrackerPage
+              key={trackerInitialView}
+              initialView={trackerInitialView}
+              profile={profile}
+              trackerData={trackerData}
+              trackedByJobKey={trackedByJobKey}
+              onOpenProfileModal={() => setProfileModalOpen(true)}
+              onCreateApplication={handleCreateApplication}
+              onUpdateApplication={handleUpdateApplication}
+              onDeleteApplication={handleDeleteApplication}
+              onImportApplications={handleImportApplications}
+              onSelectEmployer={(name, id) => openEmployer(name, id)}
+              onGoJobsWithProfile={() => {
+                navigateTab('jobs');
+                setJobsProfileSeq((s) => s + 1);
+              }}
+              onGoOffersWithProfile={() => {
+                navigateTab('offers');
+                setOffersProfileSeq((s) => s + 1);
+              }}
+              onGoJobsAll={() => {
+                setJobsViewPreset('全部岗位');
+                navigateTab('jobs');
+              }}
+              onGoCompare={() => navigateTab('compare')}
+            />
+          )}
 
-        {activeTab === 'compare' && (
-          <OfferComparePage
-            trackedApplications={trackerData?.items || []}
-            onSelectEmployer={(name) => openEmployer(name)}
-          />
-        )}
+          {activeTab === 'compare' && (
+            <OfferComparePage
+              trackedApplications={trackerData?.items || []}
+              onSelectEmployer={(name) => openEmployer(name)}
+            />
+          )}
 
-        {activeTab === 'employers' && (
-          <EmployersPage onSelectEmployer={(name, id) => openEmployer(name, id)} />
-        )}
+          {activeTab === 'employers' && (
+            <EmployersPage onSelectEmployer={(name, id) => openEmployer(name, id)} />
+          )}
 
-        {activeTab === 'regionIndustry' && (
-          <RegionIndustryPage
-            initialRegion={riPreset.region}
-            initialIndustry={riPreset.industry}
-            initialMode={riPreset.mode}
-            onSelectEmployer={(name) => openEmployer(name)}
-          />
-        )}
+          {activeTab === 'regionIndustry' && (
+            <RegionIndustryPage
+              initialRegion={riPreset.region}
+              initialIndustry={riPreset.industry}
+              initialMode={riPreset.mode}
+              onSelectEmployer={(name) => openEmployer(name)}
+            />
+          )}
 
-        {activeTab === 'offers' && (
-          <OffersPage
-            initialMajorGroup={offerMajorPreset}
-            autoApplyProfileSeq={offersProfileSeq}
-            profile={profile}
-            onOpenProfileModal={() => setProfileModalOpen(true)}
-            onSelectOffer={(id) => setDrawerOfferId(id)}
-            onSelectEmployer={(name) => openEmployer(name)}
-          />
-        )}
+          {activeTab === 'offers' && (
+            <OffersPage
+              initialMajorGroup={offerMajorPreset}
+              autoApplyProfileSeq={offersProfileSeq}
+              profile={profile}
+              onOpenProfileModal={() => setProfileModalOpen(true)}
+              onSelectOffer={(id) => openOffer(id)}
+              onSelectEmployer={(name) => openEmployer(name)}
+            />
+          )}
+        </Suspense>
       </main>
 
       <footer className="app-footer">
@@ -276,48 +374,55 @@ export function App() {
         <span>薪资口径统一为首年税前现金年薪（剔除一次性签字费与股票）· 本地隐私存储</span>
       </footer>
 
-      <EmployerDrawer
-        employerName={drawerEmployer?.name || null}
-        employerId={drawerEmployer?.id || null}
-        trackedByJobKey={trackedByJobKey}
-        onTrackApplication={handleCreateApplication}
-        onClose={() => setDrawerEmployer(null)}
-        onSelectEmployer={(name) => openEmployer(name)}
-        onSelectOffer={(id) => setDrawerOfferId(id)}
-      />
+      <Suspense fallback={null}>
+        {drawerEmployer && (
+          <EmployerDrawer
+            employerName={drawerEmployer.name}
+            employerId={drawerEmployer.id || null}
+            trackedByJobKey={trackedByJobKey}
+            onTrackApplication={handleCreateApplication}
+            onClose={closeEmployer}
+            onSelectEmployer={(name) => openEmployer(name)}
+            onSelectOffer={(id) => openOffer(id)}
+          />
+        )}
 
-      <OfferDrawer
-        chunkId={drawerOfferId}
-        onClose={() => setDrawerOfferId(null)}
-        onSelectEmployer={(name) => openEmployer(name)}
-        onSelectOffer={(id) => setDrawerOfferId(id)}
-      />
+        {drawerOfferId !== null && (
+          <OfferDrawer
+            chunkId={drawerOfferId}
+            onClose={closeOffer}
+            onSelectEmployer={(name) => openEmployer(name)}
+            onSelectOffer={(id) => openOffer(id)}
+          />
+        )}
 
-      <ProfileModal
-        open={profileModalOpen}
-        profile={profile}
-        onClose={() => setProfileModalOpen(false)}
-        onSave={handleSaveProfile}
-      />
+        {profileModalOpen && (
+          <ProfileModal
+            open={profileModalOpen}
+            profile={profile}
+            onClose={() => setProfileModalOpen(false)}
+            onSave={handleSaveProfile}
+          />
+        )}
 
-      <CommandPalette
-        open={cmdkOpen}
-        onClose={() => setCmdkOpen(false)}
-        onSelectEmployer={(name, id) => openEmployer(name, id)}
-        onNavigate={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-        }}
-        onOpenJobsView={(view) => {
-          setJobsViewPreset(view);
-          setActiveTab('jobs');
-        }}
-        onOpenTrackerCalendar={() => {
-          setTrackerInitialView('calendar');
-          setActiveTab('tracker');
-        }}
-        onOpenProfileModal={() => setProfileModalOpen(true)}
-      />
+        {cmdkOpen && (
+          <CommandPalette
+            open={cmdkOpen}
+            onClose={() => setCmdkOpen(false)}
+            onSelectEmployer={(name, id) => openEmployer(name, id)}
+            onNavigate={(tab) => navigateTab(tab)}
+            onOpenJobsView={(view) => {
+              setJobsViewPreset(view);
+              navigateTab('jobs', { view: view === '全部岗位' ? undefined : view });
+            }}
+            onOpenTrackerCalendar={() => {
+              setTrackerInitialView('calendar');
+              navigateTab('tracker', { view: 'calendar' });
+            }}
+            onOpenProfileModal={() => setProfileModalOpen(true)}
+          />
+        )}
+      </Suspense>
 
       <GlassToast notice={toast} onDismiss={() => setToast(null)} />
 
@@ -325,10 +430,7 @@ export function App() {
         activeTab={activeTab}
         trackerCount={trackerData?.active_count ?? 0}
         badgePulseKey={badgePulseKey}
-        onTabChange={(tab) => {
-          setActiveTab(tab);
-          window.scrollTo({ top: 0, behavior: 'instant' as ScrollBehavior });
-        }}
+        onTabChange={(tab) => navigateTab(tab)}
       />
     </>
   );

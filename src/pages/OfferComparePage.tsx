@@ -3,6 +3,7 @@ import {
   AlertTriangle,
   Award,
   Building2,
+  Calculator,
   Check,
   ChevronDown,
   ChevronUp,
@@ -27,12 +28,17 @@ import {
   CITY_LIVING_PRESETS,
   computeCompositeScores,
   computeOfferMetrics,
+  computeOfferRadarSeries,
   createEmptyOffer,
   DEMO_OFFERS,
   PRESET_META,
+  RADAR_AXIS_LABELS,
   suggestCityLiving,
+  suggestCityRentDeductionMonthly,
   WORK_HOURS_PRESETS,
 } from '../utils/offerCalc';
+
+const OFFER_SERIES_COLORS = ['#83358e', '#946828', '#231429', '#5b6f8a'];
 
 function offerFromTracked(app: TrackedApplication): CompareOfferItem {
   const targetAnnual = app.offer_pay_wan || app.pay_hint?.median_wan || 22;
@@ -59,6 +65,8 @@ function offerFromTracked(app: TrackedApplication): CompareOfferItem {
     stock_discount_pct: 70,
     weekly_hours: isSoe ? 42 : 52,
     monthly_living_yuan: suggestCityLiving(city),
+    separate_bonus_tax: true,
+    housing_rent_deduction: true,
     score_wlb: isSoe ? 5 : 3,
     score_growth: isSoe ? 3 : 4,
     score_stability: isSoe ? 5 : 3,
@@ -84,6 +92,7 @@ export function OfferComparePage({
   const [importOpen, setImportOpen] = useState(false);
   const [copied, setCopied] = useState(false);
   const [saveTip, setSaveTip] = useState('');
+  const [hoveredRadarIdx, setHoveredRadarIdx] = useState<number | null>(null);
   const saveTimerRef = useRef<ReturnType<typeof setTimeout> | null>(null);
 
   // Load persisted compare state from local SQLite
@@ -147,6 +156,21 @@ export function OfferComparePage({
     () => computeCompositeScores(offers, metricsList, preset),
     [offers, metricsList, preset]
   );
+  const radarSeries = useMemo(
+    () => computeOfferRadarSeries(offers, metricsList),
+    [offers, metricsList]
+  );
+
+  const allSeparateBonus = offers.every((o) => (o.separate_bonus_tax ?? true));
+  const allRentDeduction = offers.every((o) => (o.housing_rent_deduction ?? true));
+
+  function toggleAllSeparateBonus(nextVal: boolean) {
+    setOffers((prev) => prev.map((o) => ({ ...o, separate_bonus_tax: nextVal })));
+  }
+
+  function toggleAllRentDeduction(nextVal: boolean) {
+    setOffers((prev) => prev.map((o) => ({ ...o, housing_rent_deduction: nextVal })));
+  }
 
   // Determine winners for each key metric
   const winners = useMemo(() => {
@@ -223,7 +247,9 @@ export function OfferComparePage({
         `   · 口径拆解：月薪 ${o.monthly_k}k×${o.months}薪，首年税前现金 ${m.cashAnnualWan}万（HR总包 ${m.headlinePackageWan}万，水分占比 ${m.waterRatioPct}%）`
       );
       lines.push(
-        `   · 真实到手：税后现金 ${m.netCashWan}万 + 双边公积金 ${m.totalHousingWan}万 + 福利 ${m.welfareAnnualWan}万 = 实际年入账 ${m.realAnnualValueWan}万`
+        `   · 真实到手：税后现金 ${m.netCashWan}万（预估个税 ${m.annualTaxWan}万，${
+          m.usedSeparateBonusTax ? '年终奖单独计税' : '合并综合计税'
+        }${m.usedRentDeduction ? ' + 租房扣除' : ''}）+ 双边公积金 ${m.totalHousingWan}万 + 福利 ${m.welfareAnnualWan}万 = 实际年入账 ${m.realAnnualValueWan}万`
       );
       lines.push(
         `   · 净存与时薪：扣城市开支后年净存约 ${m.annualSavingsWan}万｜真实时薪约 ${m.hourlyWageYuan}元/h（${o.weekly_hours}h/周）｜3年真实总收益约 ${m.threeYearRealWan}万`
@@ -356,6 +382,32 @@ export function OfferComparePage({
           </div>
           <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
             {PRESET_META[preset].desc}
+          </span>
+        </div>
+
+        {/* Tax Policy & City Cap Controls */}
+        <div className="compare-tax-bar">
+          <span className="compare-tax-bar-label">
+            <Calculator size={13} color="var(--accent)" /> 算税口径：
+          </span>
+          <label className="compare-tax-toggle">
+            <input
+              type="checkbox"
+              checked={allSeparateBonus}
+              onChange={(e) => toggleAllSeparateBonus(e.target.checked)}
+            />
+            <span>年终奖单独计税</span>
+          </label>
+          <label className="compare-tax-toggle">
+            <input
+              type="checkbox"
+              checked={allRentDeduction}
+              onChange={(e) => toggleAllRentDeduction(e.target.checked)}
+            />
+            <span>租房专项扣除（按城市 1500/1100/800 元/月）</span>
+          </label>
+          <span className="compare-tax-cap-hint">
+            已按各城市社保/公积金上限基数自动封顶
           </span>
         </div>
 
@@ -499,7 +551,11 @@ export function OfferComparePage({
                         <span className="suggest-item-main" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
                           <CompanyLogo
                             name={s.name}
+                            logoUrl={s.logo_url}
+                            logoDomain={s.logo_domain}
                             officialSite={s.official_site}
+                            parentCompany={s.parent_company}
+                            parentOfficialSite={s.parent_official_site}
                             ownership={s.ownership}
                             industry={s.industry}
                             size="xs"
@@ -664,6 +720,43 @@ export function OfferComparePage({
                 </div>
               </div>
 
+              {/* Live Tax & City Cap Insight Pill */}
+              <div className="compare-tax-pill">
+                <span className="num">
+                  估算个税 <strong>{m.annualTaxWan}万</strong>
+                  <span style={{ color: 'var(--ink-muted)' }}>
+                    {' '}· 基数上限 {(m.socialCapMonthly / 1000).toFixed(1)}k
+                  </span>
+                </span>
+                {m.bonusCashWan > 0 && m.usedSeparateBonusTax && m.bonusTaxSavedWan >= 0.05 && (
+                  <span className="badge badge-pay" style={{ fontSize: 10.5 }}>
+                    单独计税省 {m.bonusTaxSavedWan}万
+                  </span>
+                )}
+                {m.bonusCashWan > 0 && m.usedSeparateBonusTax && m.bonusTaxSavedWan <= -0.05 && (
+                  <button
+                    type="button"
+                    className="badge badge-warn"
+                    style={{ fontSize: 10.5, border: 0, cursor: 'pointer' }}
+                    title="该年终奖区间落入单独计税盲区，点击切换为合并综合计税"
+                    onClick={() => updateOffer(o.id, { separate_bonus_tax: false })}
+                  >
+                    并入更省 {Math.abs(m.bonusTaxSavedWan)}万 · 切换
+                  </button>
+                )}
+                {m.bonusCashWan > 0 && !m.usedSeparateBonusTax && m.bonusTaxSavedWan >= 0.05 && (
+                  <button
+                    type="button"
+                    className="badge badge-accent"
+                    style={{ fontSize: 10.5, border: 0, cursor: 'pointer' }}
+                    title="点击改用年终奖单独计税以节税"
+                    onClick={() => updateOffer(o.id, { separate_bonus_tax: true })}
+                  >
+                    单独计税可省 {m.bonusTaxSavedWan}万 · 切换
+                  </button>
+                )}
+              </div>
+
               {m.waterRatioPct >= 15 && (
                 <div className="kanban-alert warn" style={{ fontSize: 11.5 }}>
                   <AlertTriangle size={12} />
@@ -806,6 +899,31 @@ export function OfferComparePage({
                     </div>
                   </div>
 
+                  <div className="compare-adv-tax-row">
+                    <label className="compare-tax-toggle">
+                      <input
+                        type="checkbox"
+                        checked={o.separate_bonus_tax ?? true}
+                        onChange={(e) =>
+                          updateOffer(o.id, { separate_bonus_tax: e.target.checked })
+                        }
+                      />
+                      <span>年终奖单独计税</span>
+                    </label>
+                    <label className="compare-tax-toggle">
+                      <input
+                        type="checkbox"
+                        checked={o.housing_rent_deduction ?? true}
+                        onChange={(e) =>
+                          updateOffer(o.id, { housing_rent_deduction: e.target.checked })
+                        }
+                      />
+                      <span>
+                        租房抵扣 ({suggestCityRentDeductionMonthly(o.city)}元/月)
+                      </span>
+                    </label>
+                  </div>
+
                   <div className="compare-sliders">
                     {(
                       [
@@ -937,12 +1055,246 @@ export function OfferComparePage({
         </div>
       </section>
 
+      {/* Multi-Dimensional 5-Axis Radar + Tax & Savings Efficiency */}
+      <section className="card card-pad compare-radar-section" style={{ marginTop: 18 }}>
+        <div className="compare-radar-grid">
+          {/* Left: Pure SVG 5-Axis Pentagon Radar */}
+          <div className="compare-radar-box">
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8, marginBottom: 8 }}>
+              <h3 style={{ margin: 0, fontSize: 15.5 }}>五维综合雷达对比</h3>
+              <span style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                悬停图例聚焦单个 Offer
+              </span>
+            </div>
+
+            <div className="compare-radar-svg-wrap">
+              {(() => {
+                const cx = 190;
+                const cy = 144;
+                const R = 86;
+                const RLabel = 104;
+                const count = RADAR_AXIS_LABELS.length;
+                const pointAt = (axisIdx: number, ratio: number) => {
+                  const angle = -Math.PI / 2 + (axisIdx * 2 * Math.PI) / count;
+                  return {
+                    x: cx + R * ratio * Math.cos(angle),
+                    y: cy + R * ratio * Math.sin(angle),
+                  };
+                };
+                const ringLevels = [0.25, 0.5, 0.75, 1];
+
+                return (
+                  <svg viewBox="0 0 380 278" className="compare-radar-svg" role="img" aria-label="Offer 五维对比雷达图">
+                    {/* Concentric pentagon grid rings */}
+                    {ringLevels.map((lvl) => {
+                      const pts = RADAR_AXIS_LABELS.map((_, idx) => {
+                        const p = pointAt(idx, lvl);
+                        return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                      }).join(' ');
+                      return (
+                        <polygon
+                          key={lvl}
+                          points={pts}
+                          fill={lvl === 1 ? 'rgba(131, 53, 142, 0.025)' : 'none'}
+                          stroke="var(--border)"
+                          strokeWidth={lvl === 1 ? 1.2 : 0.85}
+                          strokeDasharray={lvl === 1 ? undefined : '2.5 2.5'}
+                        />
+                      );
+                    })}
+
+                    {/* Axis spokes + labels */}
+                    {RADAR_AXIS_LABELS.map((label, idx) => {
+                      const end = pointAt(idx, 1);
+                      const angle = -Math.PI / 2 + (idx * 2 * Math.PI) / count;
+                      const lx = cx + RLabel * Math.cos(angle);
+                      const ly = cy + RLabel * Math.sin(angle);
+                      const cos = Math.cos(angle);
+                      const anchor = Math.abs(cos) < 0.15 ? 'middle' : cos > 0 ? 'start' : 'end';
+                      const dy = Math.sin(angle) < -0.5 ? -3 : Math.sin(angle) > 0.5 ? 11 : 4;
+                      return (
+                        <g key={label}>
+                          <line
+                            x1={cx}
+                            y1={cy}
+                            x2={end.x}
+                            y2={end.y}
+                            stroke="var(--border)"
+                            strokeWidth={0.9}
+                          />
+                          <text
+                            x={lx}
+                            y={ly + dy}
+                            textAnchor={anchor}
+                            fontSize="11.5"
+                            fontWeight="600"
+                            fill="var(--ink-secondary)"
+                          >
+                            {label}
+                          </text>
+                        </g>
+                      );
+                    })}
+
+                    {/* Offer polygons */}
+                    {radarSeries.map((vals, offerIdx) => {
+                      const color = OFFER_SERIES_COLORS[offerIdx % OFFER_SERIES_COLORS.length];
+                      const isDimmed = hoveredRadarIdx !== null && hoveredRadarIdx !== offerIdx;
+                      const isFocused = hoveredRadarIdx === offerIdx;
+                      const pts = vals
+                        .map((v, axisIdx) => {
+                          const p = pointAt(axisIdx, v / 100);
+                          return `${p.x.toFixed(1)},${p.y.toFixed(1)}`;
+                        })
+                        .join(' ');
+                      return (
+                        <g
+                          key={offers[offerIdx]?.id || offerIdx}
+                          style={{
+                            opacity: isDimmed ? 0.18 : 1,
+                            transition: 'opacity 0.2s ease',
+                          }}
+                        >
+                          <polygon
+                            points={pts}
+                            fill={color}
+                            fillOpacity={isFocused ? 0.22 : 0.12}
+                            stroke={color}
+                            strokeWidth={isFocused ? 2.6 : 1.8}
+                            strokeLinejoin="round"
+                          />
+                          {vals.map((v, axisIdx) => {
+                            const p = pointAt(axisIdx, v / 100);
+                            return (
+                              <circle
+                                key={axisIdx}
+                                cx={p.x}
+                                cy={p.y}
+                                r={isFocused ? 3.8 : 2.8}
+                                fill="#ffffff"
+                                stroke={color}
+                                strokeWidth={1.8}
+                              />
+                            );
+                          })}
+                        </g>
+                      );
+                    })}
+                  </svg>
+                );
+              })()}
+            </div>
+
+            <div className="compare-radar-legend">
+              {offers.map((o, i) => {
+                const color = OFFER_SERIES_COLORS[i % OFFER_SERIES_COLORS.length];
+                return (
+                  <button
+                    key={o.id}
+                    type="button"
+                    className={`compare-radar-legend-btn ${hoveredRadarIdx === i ? 'active' : ''}`}
+                    onMouseEnter={() => setHoveredRadarIdx(i)}
+                    onMouseLeave={() => setHoveredRadarIdx(null)}
+                    onFocus={() => setHoveredRadarIdx(i)}
+                    onBlur={() => setHoveredRadarIdx(null)}
+                  >
+                    <i className="compare-radar-swatch" style={{ background: color }} />
+                    <span>{o.company_name || `Offer ${i + 1}`}</span>
+                    <small className="num">{scores[i]}分</small>
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+
+          {/* Right: Tax Burden & Net Savings Efficiency Breakdown */}
+          <div className="compare-efficiency-box">
+            <h3 style={{ margin: '0 0 10px', fontSize: 15.5 }}>
+              税负与城市净留存效率（税前现金去向）
+            </h3>
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 13 }}>
+              {offers.map((o, i) => {
+                const m = metricsList[i];
+                const color = OFFER_SERIES_COLORS[i % OFFER_SERIES_COLORS.length];
+                const totalFlow = Math.max(
+                  1,
+                  m.annualTaxWan + m.personalSocialWan + m.livingAnnualWan + Math.max(0, m.annualSavingsWan)
+                );
+                const taxPct = (m.annualTaxWan / totalFlow) * 100;
+                const socialPct = (m.personalSocialWan / totalFlow) * 100;
+                const livingPct = (m.livingAnnualWan / totalFlow) * 100;
+                const savingPct = (Math.max(0, m.annualSavingsWan) / totalFlow) * 100;
+                const effTaxRate = m.cashAnnualWan > 0 ? Math.round((m.annualTaxWan / m.cashAnnualWan) * 1000) / 10 : 0;
+
+                return (
+                  <div
+                    key={o.id}
+                    className={`compare-eff-row ${hoveredRadarIdx === i ? 'is-focused' : ''}`}
+                    onMouseEnter={() => setHoveredRadarIdx(i)}
+                    onMouseLeave={() => setHoveredRadarIdx(null)}
+                  >
+                    <div className="compare-eff-head">
+                      <span style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+                        <i className="compare-radar-swatch" style={{ background: color }} />
+                        <strong>{o.company_name || `Offer ${i + 1}`}</strong>
+                        <small style={{ color: 'var(--ink-muted)' }}>{o.city}</small>
+                      </span>
+                      <span className="num" style={{ fontSize: 12 }}>
+                        有效税率 <strong style={{ color: 'var(--ink)' }}>{effTaxRate}%</strong> · 净存{' '}
+                        <strong style={{ color: 'var(--pay)' }}>{m.annualSavingsWan}万</strong>
+                      </span>
+                    </div>
+                    <div className="stacked-bar" style={{ height: 10 }}>
+                      <div
+                        className="sb-saving"
+                        style={{ width: `${savingPct}%` }}
+                        title={`年净存款（含双边公积金）${m.annualSavingsWan}万`}
+                      />
+                      <div
+                        className="sb-living"
+                        style={{ width: `${livingPct}%` }}
+                        title={`城市租房+生活开支 ${m.livingAnnualWan}万`}
+                      />
+                      <div
+                        className="sb-social"
+                        style={{ width: `${socialPct}%` }}
+                        title={`个人社保 ${m.personalSocialWan}万`}
+                      />
+                      <div
+                        className="sb-tax"
+                        style={{ width: `${taxPct}%` }}
+                        title={`预估个税 ${m.annualTaxWan}万`}
+                      />
+                    </div>
+                    <div className="compare-eff-sub num">
+                      <span>个税 {m.annualTaxWan}万</span>
+                      <span>社保 {m.personalSocialWan}万</span>
+                      <span>生活费 {m.livingAnnualWan}万</span>
+                      <span>
+                        {m.usedSeparateBonusTax ? '年终奖单独计税' : '合并综合计税'}
+                        {m.usedRentDeduction ? ` · 租房抵扣${m.rentDeductionWan}万` : ''}
+                      </span>
+                    </div>
+                  </div>
+                );
+              })}
+            </div>
+            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', marginTop: 12, fontSize: 11.5, color: 'var(--ink-secondary)' }}>
+              <span><i className="legend-dot sb-saving" /> 年净存款</span>
+              <span><i className="legend-dot sb-living" /> 租房+生活开支</span>
+              <span><i className="legend-dot sb-social" /> 个人社保</span>
+              <span><i className="legend-dot sb-tax" /> 全年个税</span>
+            </div>
+          </div>
+        </div>
+      </section>
+
       {/* Full Side-by-Side Matrix Table */}
       <section className="table-wrap" style={{ marginTop: 18 }}>
         <table className="data-table">
           <thead>
             <tr>
-              <th style={{ width: 190 }}>对比维度</th>
+              <th style={{ width: 210 }}>对比维度</th>
               {offers.map((o, i) => (
                 <th key={o.id}>
                   {o.company_name || `Offer ${i + 1}`}{' '}
@@ -970,9 +1322,20 @@ export function OfferComparePage({
                     `${m.headlinePackageWan} 万${m.waterRatioPct > 0 ? ` (水分${m.waterRatioPct}%)` : ''}`,
                 },
                 {
-                  label: '估算个人社保 + 个税',
+                  label: '当地基数上限 & 个人社保',
                   render: (m: ReturnType<typeof computeOfferMetrics>) =>
-                    `- ${(Math.round((m.personalSocialWan + m.annualTaxWan) * 10) / 10)} 万`,
+                    `- ${m.personalSocialWan} 万（上限 ${(m.socialCapMonthly / 1000).toFixed(1)}k）`,
+                },
+                {
+                  label: '预估全年个税（含年终奖与扣除）',
+                  render: (m: ReturnType<typeof computeOfferMetrics>) =>
+                    `- ${m.annualTaxWan} 万${
+                      m.usedSeparateBonusTax && m.bonusTaxSavedWan >= 0.05
+                        ? ` (省${m.bonusTaxSavedWan}万)`
+                        : !m.usedSeparateBonusTax
+                          ? ' (合并)'
+                          : ''
+                    }`,
                 },
                 {
                   label: '税后到手现金',
@@ -1039,7 +1402,7 @@ export function OfferComparePage({
       </section>
 
       <p style={{ marginTop: 12, fontSize: 12, color: 'var(--ink-muted)' }}>
-        测算说明：个税按中国现行综合所得累进税率估算（起征点 6 万/年，社保个人按 10.5%、社保/公积金基数上限按一线城市约 3.6 万元/月估算），未含专项附加扣除（如租房扣除每月 1,500 元）；结果用于横向口径对齐，实际发放以企业薪资条与当地政策为准。
+        测算说明：个税按中国现行综合所得累进税率及「全年一次性奖金单独计税」月度税率表（政策延续至 2027 年底）估算，起征点 6 万/年，社保个人按 10.5% 并按各城市最新社平基数上限自动封顶，支持按城市自动匹配住房租金专项附加扣除（1500/1100/800 元/月）；结果用于横向口径对齐，实际发放以企业薪资条与当地政策为准。
       </p>
     </div>
   );

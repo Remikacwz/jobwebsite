@@ -11,6 +11,7 @@ import {
   employerPositionsSeed,
   expandRegionTerms,
   fmtPayRange,
+  getParentInfo,
   normalizeCompanyName,
   parsePayBounds,
   safeJsonParse,
@@ -18,8 +19,54 @@ import {
   webBenchmarks,
 } from './db.mjs';
 
+import { resolveEntityLogo } from './logos.mjs';
+
 const JOBS_DB_PATH = path.join(DATA_DIR, 'jobs_2027.db');
 const jobsDb = fs.existsSync(JOBS_DB_PATH) ? new DatabaseSync(JOBS_DB_PATH) : null;
+
+const EMAIL_RE = /[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}/;
+
+function getLocalTodayIso() {
+  const now = new Date();
+  const y = now.getFullYear();
+  const m = String(now.getMonth() + 1).padStart(2, '0');
+  const d = String(now.getDate()).padStart(2, '0');
+  return `${y}-${m}-${d}`;
+}
+
+function diffDaysFromToday(dateStr, todayIso) {
+  if (!dateStr || !/^\d{4}-\d{2}-\d{2}$/.test(dateStr)) return null;
+  const [ty, tm, td] = todayIso.split('-').map(Number);
+  const [y, m, d] = dateStr.split('-').map(Number);
+  return Math.round((Date.UTC(y, m - 1, d) - Date.UTC(ty, tm - 1, td)) / 86400000);
+}
+
+function detectApplyChannel(applyUrl, sourceUrl, linkAudit, email) {
+  const raw = String(applyUrl || '').trim();
+  const lower = raw.toLowerCase();
+  if (email && (!/^https?:\/\//i.test(raw) || String(linkAudit || '').includes('含邮箱'))) {
+    return '邮箱投递';
+  }
+  if (/\.zhiye\.com/.test(lower) || /italent\.cn|beisen\.com|bsurl\.cn/.test(lower)) return '北森系统';
+  if (/mokahr\.com/.test(lower)) return 'Moka系统';
+  if (/mp\.weixin\.qq\.com|weixin\.qq\.com|weixinbridge\.com/.test(lower)) return '公众号';
+  if (/hotjob\.cn|dayee\.com|wintalent\.cn|tupu360\.com|moseeker\.com|ajinga\.com|ihr360\.com|xinrenxinshi\.com|hcmcloud\.cn|gllue\.com/.test(lower)) return '校招系统';
+  if (/51job\.com|zhaopin\.com|liepin\.com|zhipin\.com|bosszhipin\.com|iguopin\.com|shixiseng\.com|nowcoder\.com|yingjiesheng\.com|ncss\.cn|cqbys\.com|cqrc\.net/.test(lower)) return '招聘平台';
+  if (/wjx\.cn|wjx\.top|jsj\.top|jsjform\.com|jinshuju\.net|feishu\.cn|kdocs\.cn|mikecrm\.com|jiandaoyun\.com|dingtalk|docs\.qq\.com|qr61\.cn/.test(lower)) return '表单投递';
+  if (/^https?:\/\//i.test(raw)) return '官网直申';
+  if (email) return '邮箱投递';
+  if (/mp\.weixin\.qq\.com/.test(String(sourceUrl || '').toLowerCase())) return '公众号';
+  return '';
+}
+
+function extractApplyEmail(applyUrl, sourceUrl, positions) {
+  for (const field of [applyUrl, sourceUrl, positions]) {
+    if (!field) continue;
+    const m = String(field).match(EMAIL_RE);
+    if (m) return m[0];
+  }
+  return '';
+}
 
 // Build fast in-memory historical pay hint index keyed by normalized employer name
 const payHintByNorm = new Map();
@@ -183,14 +230,35 @@ if (jobsDb) {
     if (r.publish_date && r.publish_date > latestPublishDate) {
       latestPublishDate = r.publish_date;
     }
+    const parentInfo = getParentInfo(masterRow);
+    const matchedEmployer = payHint?.employer_name || r.matched_employer || '';
+    const officialSite = masterRow?.official_site || '';
+    const logoInfo = resolveEntityLogo({
+      name: r.company_name,
+      matchedEmployer,
+      officialSite,
+      parentCompany: parentInfo.parent_company,
+      parentOfficialSite: parentInfo.parent_official_site,
+      applyUrl: r.apply_url || '',
+      sourceUrl: r.source_url || '',
+    });
+    const applyEmail = extractApplyEmail(r.apply_url, r.source_url, r.positions);
+    const applyChannel = detectApplyChannel(r.apply_url, r.source_url, r.link_audit, applyEmail);
+
     allJobsCache.push({
       id: r.id,
       unique_key: r.unique_key,
       company_name: r.company_name,
       company_norm: r.company_norm,
-      matched_employer: payHint?.employer_name || r.matched_employer || '',
+      matched_employer: matchedEmployer,
       matched_master_id: payHint?.master_id ?? r.matched_master_id ?? null,
-      official_site: masterRow?.official_site || '',
+      official_site: officialSite,
+      parent_company: parentInfo.parent_company,
+      parent_official_site: parentInfo.parent_official_site,
+      logo_url: logoInfo.logo_url,
+      logo_domain: logoInfo.logo_domain,
+      apply_channel: applyChannel,
+      apply_email: applyEmail,
       has_flagship: Boolean(r.has_flagship || payHint?.has_flagship),
       ownership: r.ownership || '性质待核',
       finance_tag: r.finance_tag || '',
@@ -227,7 +295,14 @@ if (jobsDb) {
   }
 }
 
-function serializeJob(j) {
+function serializeJob(j, todayIso) {
+  const safeToday =
+    typeof todayIso === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(todayIso)
+      ? todayIso
+      : getLocalTodayIso();
+  const daysLeft = diffDaysFromToday(j.deadline_date, safeToday);
+  const isExpired = daysLeft !== null && daysLeft < 0;
+  const isUrgentLive = daysLeft !== null ? daysLeft >= 0 && daysLeft <= 7 : false;
   return {
     id: j.id,
     unique_key: j.unique_key,
@@ -235,6 +310,12 @@ function serializeJob(j) {
     matched_employer: j.matched_employer,
     matched_master_id: j.matched_master_id,
     official_site: j.official_site,
+    parent_company: j.parent_company,
+    parent_official_site: j.parent_official_site,
+    logo_url: j.logo_url,
+    logo_domain: j.logo_domain,
+    apply_channel: j.apply_channel,
+    apply_email: j.apply_email,
     has_flagship: j.has_flagship,
     ownership: j.ownership,
     finance_tag: j.finance_tag,
@@ -250,6 +331,8 @@ function serializeJob(j) {
     start_date: j.start_date,
     deadline_text: j.deadline_text,
     deadline_date: j.deadline_date,
+    days_left: daysLeft,
+    is_expired: isExpired,
     source_url: j.source_url,
     apply_url: j.apply_url,
     updated_date: j.updated_date,
@@ -257,21 +340,43 @@ function serializeJob(j) {
     link_audit: j.link_audit,
     views: j.views,
     is_latest: j.is_latest,
-    is_urgent: j.is_urgent,
+    is_urgent: isUrgentLive,
     is_intern: j.is_intern,
     pay_hint: j.pay_hint,
   };
 }
 
+function computeLiveDeadlineSummary(todayIso = getLocalTodayIso()) {
+  let urgentLive = 0;
+  let expiredCount = 0;
+  let withPay = 0;
+  let withDeadline = 0;
+  for (const j of allJobsCache) {
+    if (j.pay_hint) withPay++;
+    if (j.deadline_date) {
+      withDeadline++;
+      const d = diffDaysFromToday(j.deadline_date, todayIso);
+      if (d !== null) {
+        if (d < 0) expiredCount++;
+        else if (d <= 7) urgentLive++;
+      }
+    }
+  }
+  return { urgentLive, expiredCount, withPay, withDeadline };
+}
+
 export function getJobsOverviewStats() {
+  const todayIso = getLocalTodayIso();
+  const { urgentLive, expiredCount, withPay, withDeadline } = computeLiveDeadlineSummary(todayIso);
   return {
     total: allJobsCache.length,
     latest_count: viewCountsMeta['最新发布'] || 0,
-    urgent_count: viewCountsMeta['即将截止'] || 0,
+    urgent_count: urgentLive > 0 ? urgentLive : viewCountsMeta['即将截止'] || 0,
+    expired_count: expiredCount,
     soe_count: viewCountsMeta['央国企'] || 0,
     intern_count: viewCountsMeta['实习岗位'] || 0,
-    with_pay_hint: allJobsCache.filter((j) => Boolean(j.pay_hint)).length,
-    with_deadline: allJobsCache.filter((j) => Boolean(j.deadline_date)).length,
+    with_pay_hint: withPay,
+    with_deadline: withDeadline,
     latest_publish_date: latestPublishDate,
   };
 }
@@ -312,13 +417,19 @@ export function getJobsFacets() {
       .slice(0, limit)
       .map(([value, count]) => ({ value, count }));
 
+  const overview = getJobsOverviewStats();
   const views = viewOrderMeta.map((name) => ({
     value: name,
-    count: name === '全部岗位' ? allJobsCache.length : viewCountsMeta[name] || 0,
+    count:
+      name === '全部岗位'
+        ? allJobsCache.length
+        : name === '即将截止'
+          ? overview.urgent_count
+          : viewCountsMeta[name] || 0,
   }));
 
   return {
-    ...getJobsOverviewStats(),
+    ...overview,
     views,
     cities: toSorted(cityCounts, 24),
     degrees: toSorted(degreeCounts, 10),
@@ -340,14 +451,38 @@ export function searchJobs({
   ownership = '',
   has_deadline = false,
   has_pay = false,
+  hide_expired = false,
   keys = '',
   sort = 'latest',
   page = 1,
   pageSize = 20,
 }) {
+  const todayIso = getLocalTodayIso();
+  const { urgentLive } = computeLiveDeadlineSummary(todayIso);
+  const useLiveUrgent = urgentLive > 0;
+  const effectiveHideExpired = Boolean(hide_expired || view === '即将截止');
+
   const qLower = String(q || '').trim().toLowerCase();
-  const tokens = qLower ? qLower.split(/\s+/).filter(Boolean) : [];
-  const cityTerms = city ? expandRegionTerms(city) : [];
+  // Support OR groups separated by `|` (e.g. "算法|后端") and AND tokens separated by whitespace
+  const orGroups = qLower
+    ? qLower
+        .split('|')
+        .map((g) => g.trim().split(/\s+/).filter(Boolean))
+        .filter((g) => g.length > 0)
+    : [];
+
+  // Support comma-separated multi-city OR matching (e.g. "上海,北京,深圳")
+  const cityTerms = city
+    ? Array.from(
+        new Set(
+          String(city)
+            .split(/[,，、]/)
+            .map((c) => c.trim())
+            .filter(Boolean)
+            .flatMap((c) => expandRegionTerms(c))
+        )
+      )
+    : [];
   const keySet = keys
     ? new Set(
         String(keys)
@@ -359,11 +494,25 @@ export function searchJobs({
 
   const matched = [];
   let urgentInSlice = 0;
+  let expiredInSlice = 0;
   let payInSlice = 0;
 
   for (const j of allJobsCache) {
     if (keySet && !keySet.has(j.unique_key)) continue;
-    if (view && view !== '全部岗位' && !j.view_set.has(view)) continue;
+
+    const daysLeft = diffDaysFromToday(j.deadline_date, todayIso);
+    const isExpired = daysLeft !== null && daysLeft < 0;
+    const isUrgentLive = useLiveUrgent
+      ? daysLeft !== null && daysLeft >= 0 && daysLeft <= 7
+      : Boolean(j.is_urgent);
+
+    if (effectiveHideExpired && isExpired) continue;
+    if (view === '即将截止') {
+      if (!isUrgentLive) continue;
+    } else if (view && view !== '全部岗位' && !j.view_set.has(view)) {
+      continue;
+    }
+
     if (degree && j.degree_norm !== degree) continue;
     if (ownership && j.ownership !== ownership) continue;
     if (batch && !j.batch_tags.includes(batch)) continue;
@@ -371,29 +520,39 @@ export function searchJobs({
     if (has_deadline && !j.deadline_date) continue;
     if (has_pay && !j.pay_hint) continue;
     if (cityTerms.length && !cityMatchesRegion(j.locations, cityTerms)) continue;
-    if (tokens.length && !tokens.every((t) => j.search_text.includes(t))) continue;
+    if (
+      orGroups.length &&
+      !orGroups.some((tokens) => tokens.every((t) => j.search_text.includes(t)))
+    ) {
+      continue;
+    }
 
-    if (j.is_urgent) urgentInSlice++;
+    if (isUrgentLive) urgentInSlice++;
+    if (isExpired) expiredInSlice++;
     if (j.pay_hint) payInSlice++;
-    matched.push(j);
+    matched.push({ job: j, daysLeft, isExpired });
   }
 
   matched.sort((a, b) => {
     if (sort === 'urgent') {
-      const da = a.deadline_date || '9999-99-99';
-      const db = b.deadline_date || '9999-99-99';
-      if (da !== db) return da.localeCompare(db);
-      return b.publish_date.localeCompare(a.publish_date);
+      // Upcoming (daysLeft >= 0) first sorted soonest-first, then rolling (null), then expired (<0)
+      const rank = (x) => (x.daysLeft !== null && x.daysLeft >= 0 ? 0 : x.daysLeft === null ? 1 : 2);
+      const ra = rank(a);
+      const rb = rank(b);
+      if (ra !== rb) return ra - rb;
+      if (ra === 0 && a.daysLeft !== b.daysLeft) return a.daysLeft - b.daysLeft;
+      return b.job.publish_date.localeCompare(a.job.publish_date);
     }
     if (sort === 'pay_first') {
-      const pa = (a.has_flagship ? 1000 : 0) + (a.pay_hint?.offer_count || 0) * 5 + (a.pay_hint ? 50 : 0);
-      const pb = (b.has_flagship ? 1000 : 0) + (b.pay_hint?.offer_count || 0) * 5 + (b.pay_hint ? 50 : 0);
+      if (a.isExpired !== b.isExpired) return a.isExpired ? 1 : -1;
+      const pa = (a.job.has_flagship ? 1000 : 0) + (a.job.pay_hint?.offer_count || 0) * 5 + (a.job.pay_hint ? 50 : 0);
+      const pb = (b.job.has_flagship ? 1000 : 0) + (b.job.pay_hint?.offer_count || 0) * 5 + (b.job.pay_hint ? 50 : 0);
       if (pb !== pa) return pb - pa;
-      return b.publish_date.localeCompare(a.publish_date);
+      return b.job.publish_date.localeCompare(a.job.publish_date);
     }
     // default 'latest'
-    if (b.publish_date !== a.publish_date) return b.publish_date.localeCompare(a.publish_date);
-    return (b.pay_hint ? 1 : 0) - (a.pay_hint ? 1 : 0);
+    if (b.job.publish_date !== a.job.publish_date) return b.job.publish_date.localeCompare(a.job.publish_date);
+    return (b.job.pay_hint ? 1 : 0) - (a.job.pay_hint ? 1 : 0);
   });
 
   const p = Math.max(1, Number(page) || 1);
@@ -408,9 +567,10 @@ export function searchJobs({
     total_pages: Math.max(1, Math.ceil(total / ps)),
     slice_stats: {
       urgent_count: urgentInSlice,
+      expired_count: expiredInSlice,
       with_pay_count: payInSlice,
     },
-    items: matched.slice(start, start + ps).map(serializeJob),
+    items: matched.slice(start, start + ps).map((x) => serializeJob(x.job, todayIso)),
   };
 }
 
@@ -441,21 +601,30 @@ export function getOpenJobsForEmployer(displayName, matchNorms, masterId) {
     if (ok) hits.push(j);
   }
 
+  const todayIso = getLocalTodayIso();
   hits.sort((a, b) => {
-    if (a.is_urgent !== b.is_urgent) return a.is_urgent ? -1 : 1;
+    const da = diffDaysFromToday(a.deadline_date, todayIso);
+    const db = diffDaysFromToday(b.deadline_date, todayIso);
+    const expA = da !== null && da < 0 ? 1 : 0;
+    const expB = db !== null && db < 0 ? 1 : 0;
+    if (expA !== expB) return expA - expB;
+    const urgA = da !== null && da >= 0 && da <= 7 ? 1 : 0;
+    const urgB = db !== null && db >= 0 && db <= 7 ? 1 : 0;
+    if (urgA !== urgB) return urgB - urgA;
     return b.publish_date.localeCompare(a.publish_date);
   });
 
-  return hits.slice(0, 30).map(serializeJob);
+  return hits.slice(0, 30).map((j) => serializeJob(j, todayIso));
 }
 
 /**
  * Group 2027 campus recruitment jobs with explicit deadline_date by day for a given YYYY-MM month.
  */
 export function getJobsDeadlineCalendar(monthStr = '') {
+  const todayIso = getLocalTodayIso();
   const ym = /^\d{4}-\d{2}$/.test(String(monthStr || '').trim())
     ? String(monthStr).trim()
-    : new Date().toISOString().slice(0, 7);
+    : todayIso.slice(0, 7);
 
   const byDate = new Map();
   let totalInMonth = 0;
@@ -479,7 +648,7 @@ export function getJobsDeadlineCalendar(monthStr = '') {
     days[date] = {
       count: list.length,
       with_pay_count: list.filter((x) => Boolean(x.pay_hint)).length,
-      items: list.slice(0, 40).map(serializeJob),
+      items: list.slice(0, 40).map((j) => serializeJob(j, todayIso)),
     };
   }
 

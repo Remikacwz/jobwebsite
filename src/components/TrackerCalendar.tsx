@@ -524,8 +524,12 @@ export function TrackerCalendar({
                       <div style={{ display: 'flex', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                         <CompanyLogo
                           name={job.company_name}
+                          logoUrl={job.logo_url}
+                          logoDomain={job.logo_domain}
                           matchedEmployer={linkEmployer}
                           officialSite={job.official_site}
+                          parentCompany={job.parent_company}
+                          parentOfficialSite={job.parent_official_site}
                           applyUrl={job.apply_url}
                           sourceUrl={job.source_url}
                           ownership={job.ownership}
