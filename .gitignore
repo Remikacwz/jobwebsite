@@ -1,0 +1,22 @@
+# Dependencies
+node_modules/
+
+# Build & TypeScript cache
+dist/
+*.tsbuildinfo
+
+# Personal local SQLite application tracker (auto-created on startup)
+data/user_tracker.db
+data/user_tracker.db-*
+
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+
+# Logs & Environment
+*.log
+npm-debug.log*
+.env
+.env.*
