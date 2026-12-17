@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import {
   Briefcase,
   Building2,
@@ -27,6 +27,15 @@ export function MobileTabBar({
   onTabChange: (tab: NavTab) => void;
 }) {
   const [lookupSheetOpen, setLookupSheetOpen] = useState(false);
+
+  useEffect(() => {
+    if (!lookupSheetOpen) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
+  }, [lookupSheetOpen]);
 
   const isLookupActive =
     activeTab === 'employers' || activeTab === 'regionIndustry' || activeTab === 'offers';
@@ -67,8 +76,8 @@ export function MobileTabBar({
               >
                 <Building2 size={18} color="var(--accent)" />
                 <div>
-                  <strong>查企查薪 &amp; 重点企业档案</strong>
-                  <small>检索 4,001 家企业本硕博参考待遇与官网</small>
+                  <strong>查企查薪 &amp; 核验行情库</strong>
+                  <small>122 重点雇主 · 833 核验行情 · 4,001 企业档案</small>
                 </div>
               </button>
               <button
@@ -79,7 +88,7 @@ export function MobileTabBar({
                 <Database size={18} color="var(--accent)" />
                 <div>
                   <strong>地区 × 行业产业链全景</strong>
-                  <small>20 大标准行业待遇对比表与细分产业链名录</small>
+                  <small>34 省 × 24 大行业待遇对比表与产业链名录</small>
                 </div>
               </button>
               <button

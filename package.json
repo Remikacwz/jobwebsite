@@ -5,6 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:mobile": "MOBILE_PREVIEW=1 vite --port 5174 --strictPort",
     "dev:api": "node --watch server/index.mjs",
     "build": "tsc -b && vite build",
     "preview": "vite preview",

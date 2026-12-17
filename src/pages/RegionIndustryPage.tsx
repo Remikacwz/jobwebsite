@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Check, Copy, ExternalLink, Network, Table2 } from 'lucide-react';
+import { Check, ChevronDown, Copy, ExternalLink, Globe2, Network, Table2 } from 'lucide-react';
 import {
   api,
   type RegionIndustryCatalogResponse,
@@ -36,6 +36,7 @@ export function RegionIndustryPage({
   const [loading, setLoading] = useState(false);
   const [apiError, setApiError] = useState('');
   const [copied, setCopied] = useState(false);
+  const [showAllProvinces, setShowAllProvinces] = useState(false);
 
   useEffect(() => {
     setRegion(initialRegion);
@@ -91,15 +92,17 @@ export function RegionIndustryPage({
 
   const activeParentCluster = mode === 'table' ? salaryData?.parent_cluster : chainData?.parent_cluster;
   const activeDrilldown = mode === 'table' ? salaryData?.drilldown_cities || [] : chainData?.drilldown_cities || [];
+  const hotRegionIds = new Set((catalog?.regions || []).map((r) => r.id));
+  const isCustomProvinceActive = Boolean(region && !hotRegionIds.has(region));
 
   return (
     <div>
       <div className="page-banner">
         <div>
-          <p className="eyebrow">REGION × INDUSTRY · 地区行业查薪与产业链全景</p>
+          <p className="eyebrow">REGION × INDUSTRY · 全国 34 省市查薪与产业链全景</p>
           <h1 className="page-title">地区 × 行业查薪 &amp; 产业链全景名录</h1>
           <p className="page-subtitle">
-            覆盖 20 大标准行业与核心城市/城市群，切换查看「本硕博待遇对比表」与「细分环节产业链名录」。
+            覆盖全国 34 省市、核心都市圈与 20 大标准行业，切换查看「本硕博待遇对比表」与「细分环节产业链名录」。
           </p>
         </div>
         <div className="segmented">
@@ -136,11 +139,53 @@ export function RegionIndustryPage({
                 {r.type === 'cluster' ? <small>群</small> : null}
               </button>
             ))}
+            {isCustomProvinceActive && (
+              <button
+                type="button"
+                className="chip active"
+                onClick={() => setShowAllProvinces((v) => !v)}
+                title="当前已选中全国省份，点击展开/收起全部 34 省市"
+              >
+                {region}
+              </button>
+            )}
+            <button
+              type="button"
+              className={`chip ri-allprov-toggle ${showAllProvinces ? 'is-open' : ''}`}
+              onClick={() => setShowAllProvinces((v) => !v)}
+              aria-expanded={showAllProvinces}
+            >
+              <Globe2 size={12} />
+              <span>全国34省市</span>
+              <ChevronDown size={12} className={showAllProvinces ? 'is-rot' : ''} />
+            </button>
           </div>
         </div>
 
+        {(showAllProvinces || isCustomProvinceActive) && (catalog?.province_groups?.length ?? 0) > 0 && (
+          <div className="ri-prov-matrix" role="region" aria-label="全国 34 省市按大区选择">
+            {(catalog?.province_groups || []).map((grp) => (
+              <div key={grp.group} className="ri-prov-row">
+                <span className="ri-prov-group">{grp.group}</span>
+                <div className="ri-prov-chips">
+                  {grp.provinces.map((prov) => (
+                    <button
+                      key={prov}
+                      type="button"
+                      className={`chip ri-prov-chip ${region === prov ? 'active' : ''}`}
+                      onClick={() => setRegion(prov)}
+                    >
+                      {prov}
+                    </button>
+                  ))}
+                </div>
+              </div>
+            ))}
+          </div>
+        )}
+
         <div className="filter-row">
-          <span className="filter-label">20大行业</span>
+          <span className="filter-label">行业方向</span>
           <div className="chip-group">
             {(catalog?.industries || []).map((ind) => (
               <button
@@ -406,13 +451,29 @@ export function RegionIndustryPage({
           ) : (
             <div className="empty-state">
               <p style={{ margin: '0 0 12px' }}>
-                当前「{region} · {salaryData?.industry.label}」下暂未命中符合筛选的企业样本。
+                当前「{region} · {salaryData?.industry.label}」下暂未命中带薪资标价的企业样本，可切换至全行业或产业链名录查看该省全部重点企业。
               </p>
-              <div style={{ display: 'flex', gap: 8, justifyContent: 'center' }}>
+              <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                <button
+                  type="button"
+                  className="btn btn-primary"
+                  onClick={() => setMode('chain')}
+                >
+                  查看「{region}」产业链重点企业名录 →
+                </button>
+                {industry !== 'all' && (
+                  <button
+                    type="button"
+                    className="btn"
+                    onClick={() => setIndustry('all')}
+                  >
+                    切换「{region} · 全部重点产业」
+                  </button>
+                )}
                 {activeParentCluster && (
                   <button
                     type="button"
-                    className="btn btn-primary"
+                    className="btn"
                     onClick={() => setRegion(activeParentCluster)}
                   >
                     扩展到「{activeParentCluster}」查看
@@ -513,11 +574,22 @@ export function RegionIndustryPage({
               ) : (
                 <div className="empty-state">
                   <p style={{ margin: '0 0 12px' }}>
-                    「{region}」本地暂无该行业的产业链企业样本，可一键查看全国全景。
+                    「{region}」本地暂无「{chainData.industry.label}」细分产业链样本，可切换至该省全部重点产业或全国全景。
                   </p>
-                  <button type="button" className="btn btn-primary" onClick={() => setRegion('全国')}>
-                    查看「全国 · {chainData.industry.label}」产业链全景
-                  </button>
+                  <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
+                    {industry !== 'all' && (
+                      <button
+                        type="button"
+                        className="btn btn-primary"
+                        onClick={() => setIndustry('all')}
+                      >
+                        查看「{region} · 全部重点产业」名录
+                      </button>
+                    )}
+                    <button type="button" className="btn" onClick={() => setRegion('全国')}>
+                      查看「全国 · {chainData.industry.label}」产业链全景
+                    </button>
+                  </div>
                 </div>
               )}
             </>

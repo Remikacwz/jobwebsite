@@ -1,21 +1,76 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+
+export type HeroTrackTheme = 'all' | 'tech' | 'chip' | 'soe' | 'finance';
+
+const TRACK_INDEX: Record<HeroTrackTheme, number> = {
+  all: 0,
+  tech: 1,
+  chip: 2,
+  soe: 3,
+  finance: 4,
+};
 
 /**
- * 主题 1：「水木生长 · 立体紫金叶脉与开卷光片」
- * Directly inspired by the official 「Offer 水木观畴」 Logo (open book pages framing an
- * ascending branching plum stem), rendered as a multi-plane luminous glass-petal sculpture
- * over a deep velvet plum canvas (#14091D -> #29113B):
- * - 3 staggered depth layers responding smoothly to pointer parallax on Desktop (zero React re-renders)
- * - Slow breathing petal unfold + liquid champagne-gold light pulses traveling up the growth veins
- * - Re-triggers a golden vein surge (`pulseSeq`) whenever the user switches career tracks
- * - Auto-pauses cleanly off-screen & on hidden tabs; renders a crisp compact crown on Mobile/Tablet.
+ * 方向 B（高张力升级版）：「日食地平线 · 精密暗金光环」
+ * Astronomical Eclipse Horizon & Precision Chronometer Ring
+ *
+ * Design architecture:
+ * - Upper Zenith: pure deep velvet vault backlit by a dramatic volumetric Eclipse Corona
+ *   (ZERO cluttered vector lines slicing through the white headline on PC or Mobile!)
+ * - Horizon Zone: monumental glowing dark-planet Eclipse Arc cradling the Track Bar & Folio Deck,
+ *   rimmed with molten champagne-gold & orchid-plum plasma sweeps + rotating 120-tick Swiss chronometer dial
+ * - 5-Track Live Color & Dial Choreography: switching tracks smoothly morphs the corona color temperature,
+ *   rotates the precision chronometer ring with spring inertia, and fires an expanding golden shockwave
+ * - Desktop: 3-plane optical pointer parallax + real-time specular rim light follow (zero React re-renders)
+ * - Mobile: bespoke symmetrical vertical horizon geometry responding to track taps & Folio Deck swipes
+ * - Zero battery drain: pure GPU-composited transforms/opacity/strokes + auto-pause off-screen/hidden.
  */
-export function WaterwoodGrowthBackdrop({ pulseSeq = 0 }: { pulseSeq?: number }) {
+export function WaterwoodGrowthBackdrop({
+  trackId = 'all',
+  pulseSeq = 0,
+  swipeIdx = 0,
+}: {
+  trackId?: HeroTrackTheme;
+  pulseSeq?: number;
+  swipeIdx?: number;
+}) {
   const hostRef = useRef<HTMLDivElement>(null);
-  const backPlaneRef = useRef<HTMLDivElement>(null);
-  const midPlaneRef = useRef<HTMLDivElement>(null);
-  const frontPlaneRef = useRef<HTMLDivElement>(null);
+  const coronaPlaneRef = useRef<HTMLDivElement>(null);
+  const horizonPlaneRef = useRef<HTMLDivElement>(null);
+  const rimFlareRef = useRef<HTMLDivElement>(null);
   const [paused, setPaused] = useState(false);
+
+  // Precompute precision chronometer tick marks floating cleanly OUTSIDE the r=610 Eclipse Rim (cx=720, cy=960)
+  const dialTicks = useMemo(() => {
+    const cx = 720;
+    const cy = 960;
+    const ticks: Array<{
+      x1: number;
+      y1: number;
+      x2: number;
+      y2: number;
+      major: boolean;
+      medium: boolean;
+      angle: number;
+    }> = [];
+    for (let deg = -64; deg <= 64; deg += 2) {
+      const rad = ((deg - 90) * Math.PI) / 180;
+      const major = deg % 20 === 0;
+      const medium = !major && deg % 10 === 0;
+      const rInner = major ? 622 : medium ? 627 : 631;
+      const rOuter = major ? 648 : medium ? 643 : 640;
+      ticks.push({
+        x1: +(cx + rInner * Math.cos(rad)).toFixed(1),
+        y1: +(cy + rInner * Math.sin(rad)).toFixed(1),
+        x2: +(cx + rOuter * Math.cos(rad)).toFixed(1),
+        y2: +(cy + rOuter * Math.sin(rad)).toFixed(1),
+        major,
+        medium,
+        angle: deg,
+      });
+    }
+    return ticks;
+  }, []);
 
   // Off-screen + hidden-tab automatic pause
   useEffect(() => {
@@ -39,7 +94,7 @@ export function WaterwoodGrowthBackdrop({ pulseSeq = 0 }: { pulseSeq?: number })
     };
   }, []);
 
-  // Desktop-only 3-plane optical parallax (zero React re-renders, stops when settled)
+  // Desktop-only damped 3-plane parallax + specular eclipse rim spotlight follow (zero React re-renders)
   useEffect(() => {
     const host = hostRef.current;
     if (!host) return;
@@ -58,14 +113,17 @@ export function WaterwoodGrowthBackdrop({ pulseSeq = 0 }: { pulseSeq?: number })
     function tick() {
       cx += (tx - cx) * 0.075;
       cy += (ty - cy) * 0.075;
-      if (backPlaneRef.current) {
-        backPlaneRef.current.style.transform = `translate3d(${(cx * -12).toFixed(1)}px, ${(cy * -8).toFixed(1)}px, 0)`;
+      if (coronaPlaneRef.current) {
+        coronaPlaneRef.current.style.transform = `translate3d(${(cx * -22).toFixed(1)}px, ${(cy * -12).toFixed(1)}px, 0)`;
       }
-      if (midPlaneRef.current) {
-        midPlaneRef.current.style.transform = `translate3d(${(cx * 16).toFixed(1)}px, ${(cy * 11).toFixed(1)}px, 0)`;
+      if (horizonPlaneRef.current) {
+        horizonPlaneRef.current.style.transform = `translate3d(${(cx * 14).toFixed(1)}px, ${(cy * 8).toFixed(1)}px, 0)`;
       }
-      if (frontPlaneRef.current) {
-        frontPlaneRef.current.style.transform = `translate3d(${(cx * 28).toFixed(1)}px, ${(cy * 18).toFixed(1)}px, 0)`;
+      if (rimFlareRef.current) {
+        // Glide the specular diamond flare smoothly along the curved eclipse rim
+        const arcX = cx * 180;
+        const arcY = cx * cx * 26;
+        rimFlareRef.current.style.transform = `translate3d(${arcX.toFixed(1)}px, ${arcY.toFixed(1)}px, 0)`;
       }
       if (Math.abs(tx - cx) > 0.002 || Math.abs(ty - cy) > 0.002) {
         rafId = requestAnimationFrame(tick);
@@ -97,64 +155,115 @@ export function WaterwoodGrowthBackdrop({ pulseSeq = 0 }: { pulseSeq?: number })
     };
   }, []);
 
+  const trackIdx = TRACK_INDEX[trackId] ?? 0;
+  // Calibrated precision dial rotation responding to both Track switches and Mobile card swipes
+  const dialAngle = (trackIdx - 2) * 9 + swipeIdx * 5;
+
   return (
     <div
       ref={hostRef}
-      className={`ww-backdrop ${paused ? 'is-paused' : ''}`}
+      data-track={trackId}
+      className={`eclipse-backdrop ${paused ? 'is-paused' : ''}`}
       aria-hidden="true"
     >
-      {/* Plane 1: Deep Velvet Plum & Champagne Volumetric Glow */}
-      <div ref={backPlaneRef} className="ww-plane ww-plane-back">
-        <div className="ww-glow ww-glow-plum" />
-        <div className="ww-glow ww-glow-orchid" />
-        <div className="ww-glow ww-glow-gold" />
+      {/* Layer 1: Deep Volumetric Liquid-Silk Atmospheric Corona (vivid 5-track color morphing) */}
+      <div ref={coronaPlaneRef} className="eclipse-plane eclipse-corona-plane">
+        <div className="eclipse-nebula eclipse-nebula-primary" />
+        <div className="eclipse-nebula eclipse-nebula-secondary" />
+        <div className="eclipse-nebula eclipse-nebula-gold" />
+        <div className="eclipse-conic-aurora" />
       </div>
 
-      {/* Subtle architectural fine grid etched into the dark velvet */}
-      <div className="ww-velvet-grid" />
+      {/* Subtle Zenith Starfield (Pure atmospheric depth, zero cluttered webs) */}
+      <div className="eclipse-zenith-stars">
+        {[
+          { left: '12%', top: '16%', size: 2, delay: '0s' },
+          { left: '24%', top: '26%', size: 2.5, delay: '1.4s' },
+          { left: '36%', top: '11%', size: 1.8, delay: '2.7s' },
+          { left: '64%', top: '13%', size: 2.2, delay: '0.8s' },
+          { left: '78%', top: '22%', size: 2.5, delay: '2.1s' },
+          { left: '89%', top: '15%', size: 2, delay: '3.2s' },
+          { left: '18%', top: '38%', size: 1.8, delay: '1.9s' },
+          { left: '83%', top: '36%', size: 2, delay: '0.4s' },
+        ].map((s, i) => (
+          <i
+            key={i}
+            style={{
+              left: s.left,
+              top: s.top,
+              width: s.size,
+              height: s.size,
+              animationDelay: s.delay,
+            }}
+          />
+        ))}
+      </div>
 
-      {/* Plane 2: Signature Layered Open-Book & Botanical Plum Glass-Petal Sculpture */}
-      <div ref={midPlaneRef} className="ww-plane ww-plane-mid">
+      {/* Layer 2: Monumental Astronomical Eclipse Horizon & Rotating Precision Chronometer Ring */}
+      <div ref={horizonPlaneRef} className="eclipse-horizon-stage">
+        {/* Expanding Shockwave Pulse fired on every Track Switch / Card Swipe */}
+        {pulseSeq > 0 && (
+          <div key={`wave_${pulseSeq}`} className="eclipse-shockwave" />
+        )}
+
+        {/* Specular Diamond Flare gliding smoothly along the Eclipse Rim */}
+        <div ref={rimFlareRef} className="eclipse-rim-flare">
+          <span className="eclipse-flare-core" />
+          <span className="eclipse-flare-beam-h" />
+          <span className="eclipse-flare-beam-v" />
+        </div>
+
         <svg
-          className="ww-sculpture-svg"
-          viewBox="0 0 1200 760"
+          className="eclipse-svg"
+          viewBox="0 0 1440 760"
           fill="none"
-          preserveAspectRatio="xMidYMid slice"
+          preserveAspectRatio="xMidYMin slice"
         >
           <defs>
-            {/* Translucent Sculpted Glass Petal Gradients */}
-            <linearGradient id="wwPetalLeft" x1="18%" y1="12%" x2="72%" y2="92%">
-              <stop offset="0%" stopColor="#B86AC6" stopOpacity="0.34" />
-              <stop offset="48%" stopColor="#83358E" stopOpacity="0.22" />
-              <stop offset="100%" stopColor="#260F38" stopOpacity="0.06" />
+            {/* Dark Planet / Eclipse Sphere Interior */}
+            <radialGradient id="ecPlanetFill" cx="50%" cy="6%" r="58%">
+              <stop offset="0%" stopColor="var(--ec-planet-rim)" stopOpacity="0.46" />
+              <stop offset="26%" stopColor="#1b092b" stopOpacity="0.96" />
+              <stop offset="72%" stopColor="#0f0518" stopOpacity="0.99" />
+              <stop offset="100%" stopColor="#090310" stopOpacity="1" />
+            </radialGradient>
+
+            {/* Vivid Outer Eclipse Rim Stroke */}
+            <linearGradient id="ecRimGrad" x1="15%" y1="50%" x2="85%" y2="50%">
+              <stop offset="0%" stopColor="var(--ec-accent)" stopOpacity="0" />
+              <stop offset="22%" stopColor="var(--ec-accent)" stopOpacity="0.72" />
+              <stop offset="44%" stopColor="var(--ec-gold)" stopOpacity="0.95" />
+              <stop offset="50%" stopColor="#fff9e8" stopOpacity="1" />
+              <stop offset="56%" stopColor="var(--ec-gold)" stopOpacity="0.95" />
+              <stop offset="78%" stopColor="var(--ec-accent)" stopOpacity="0.72" />
+              <stop offset="100%" stopColor="var(--ec-accent)" stopOpacity="0" />
             </linearGradient>
 
-            <linearGradient id="wwPetalRight" x1="88%" y1="6%" x2="36%" y2="90%">
-              <stop offset="0%" stopColor="#E6C27A" stopOpacity="0.32" />
-              <stop offset="36%" stopColor="#A24EB0" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#2A103E" stopOpacity="0.06" />
+            {/* Liquid Comet Plasma Sweep */}
+            <linearGradient id="ecCometGold" x1="0%" y1="0%" x2="100%" y2="0%">
+              <stop offset="0%" stopColor="rgba(255, 245, 214, 0)" />
+              <stop offset="45%" stopColor="var(--ec-gold)" stopOpacity="0.95" />
+              <stop offset="78%" stopColor="#ffffff" stopOpacity="1" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
             </linearGradient>
 
-            <linearGradient id="wwPetalLower" x1="50%" y1="30%" x2="88%" y2="85%">
-              <stop offset="0%" stopColor="#83358E" stopOpacity="0.28" />
-              <stop offset="100%" stopColor="#1D0B2B" stopOpacity="0.04" />
+            <linearGradient id="ecCometViolet" x1="100%" y1="0%" x2="0%" y2="0%">
+              <stop offset="0%" stopColor="rgba(184, 106, 198, 0)" />
+              <stop offset="55%" stopColor="var(--ec-accent-bright)" stopOpacity="0.92" />
+              <stop offset="85%" stopColor="var(--ec-gold)" stopOpacity="1" />
+              <stop offset="100%" stopColor="rgba(255, 255, 255, 0)" />
             </linearGradient>
 
-            <linearGradient id="wwRimGold" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="rgba(230, 194, 122, 0.04)" />
-              <stop offset="45%" stopColor="rgba(230, 194, 122, 0.56)" />
-              <stop offset="100%" stopColor="rgba(218, 162, 232, 0.72)" />
-            </linearGradient>
+            <filter id="ecGlowWide" x="-30%" y="-30%" width="160%" height="160%">
+              <feGaussianBlur stdDeviation="14" result="blur" />
+              <feMerge>
+                <feMergeNode in="blur" />
+                <feMergeNode in="SourceGraphic" />
+              </feMerge>
+            </filter>
 
-            <linearGradient id="wwVeinPulse" x1="0%" y1="100%" x2="100%" y2="0%">
-              <stop offset="0%" stopColor="rgba(230, 194, 122, 0)" />
-              <stop offset="50%" stopColor="#F3D695" />
-              <stop offset="85%" stopColor="#D78EE3" />
-              <stop offset="100%" stopColor="rgba(215, 142, 227, 0)" />
-            </linearGradient>
-
-            <filter id="wwSoftGlow" x="-20%" y="-20%" width="140%" height="140%">
-              <feGaussianBlur stdDeviation="3.5" result="blur" />
+            <filter id="ecGlowSharp" x="-20%" y="-20%" width="140%" height="140%">
+              <feGaussianBlur stdDeviation="4" result="blur" />
               <feMerge>
                 <feMergeNode in="blur" />
                 <feMergeNode in="SourceGraphic" />
@@ -162,136 +271,135 @@ export function WaterwoodGrowthBackdrop({ pulseSeq = 0 }: { pulseSeq?: number })
             </filter>
           </defs>
 
-          {/* Architectural Curved Folio Spine Arcs */}
-          <path
-            className="ww-arc-orbit"
-            d="M 140 650 Q 600 470 1060 650"
-            stroke="rgba(230, 194, 122, 0.16)"
+          {/* Outer Atmospheric Corona Ring (Soft Vivid Halo around Horizon r=610) */}
+          <circle
+            cx="720"
+            cy="960"
+            r="618"
+            stroke="url(#ecRimGrad)"
+            strokeWidth="24"
+            opacity="0.46"
+            filter="url(#ecGlowWide)"
+            className="ec-corona-breathe"
+          />
+
+          {/* Calibrated Rotating Precision Chronometer Ring (Floating outside r=610 Eclipse Rim) */}
+          <g
+            className="ec-dial-rotor"
+            style={{
+              transform: `rotate(${dialAngle}deg)`,
+              transformOrigin: '720px 960px',
+            }}
+          >
+            {/* Outer Dashed Observatory Orbit */}
+            <circle
+              cx="720"
+              cy="960"
+              r="666"
+              stroke="rgba(243, 214, 149, 0.2)"
+              strokeWidth="1"
+              strokeDasharray="2 8"
+            />
+            {/* Secondary Caliper Orbit */}
+            <circle
+              cx="720"
+              cy="960"
+              r="648"
+              stroke="rgba(218, 162, 232, 0.14)"
+              strokeWidth="1"
+            />
+
+            {/* Precision Degree Ticks */}
+            {dialTicks.map((t, idx) => (
+              <line
+                key={idx}
+                x1={t.x1}
+                y1={t.y1}
+                x2={t.x2}
+                y2={t.y2}
+                stroke={
+                  t.major
+                    ? 'rgba(255, 232, 168, 0.9)'
+                    : t.medium
+                    ? 'rgba(246, 216, 140, 0.52)'
+                    : 'rgba(232, 214, 246, 0.24)'
+                }
+                strokeWidth={t.major ? '1.8' : '1'}
+                strokeLinecap="round"
+              />
+            ))}
+
+            {/* Highlighted Golden Vernier Caliper Arc */}
+            <path
+              d="M 541.9 339.0 A 646 646 0 0 1 898.1 339.0"
+              stroke="url(#ecRimGrad)"
+              strokeWidth="2.4"
+              strokeLinecap="round"
+              opacity="0.88"
+            />
+          </g>
+
+          {/* Dark Celestial Eclipse Body (Creates Pure Dramatic Contrast Underneath) */}
+          <circle
+            cx="720"
+            cy="960"
+            r="610"
+            fill="url(#ecPlanetFill)"
+          />
+
+          {/* Subtle Inner Equatorial Ring Inside the Dark Sphere */}
+          <circle
+            cx="720"
+            cy="960"
+            r="584"
+            stroke="rgba(243, 214, 149, 0.14)"
+            strokeWidth="1"
+            strokeDasharray="4 10"
+          />
+
+          {/* Razor-Sharp Luminous Eclipse Horizon Rim */}
+          <circle
+            cx="720"
+            cy="960"
+            r="610"
+            stroke="url(#ecRimGrad)"
+            strokeWidth="2.8"
+            filter="url(#ecGlowSharp)"
+          />
+
+          {/* Secondary Inner Specular Glass Rim */}
+          <circle
+            cx="720"
+            cy="960"
+            r="604"
+            stroke="rgba(255, 248, 230, 0.28)"
             strokeWidth="1"
           />
-          <path
-            className="ww-arc-orbit"
-            d="M 210 700 Q 600 545 990 700"
-            stroke="rgba(184, 106, 198, 0.14)"
-            strokeWidth="1"
-          />
 
-          {/* Sculpted Glass Petals echoing the exact 「Offer 水木观畴」 open-book + ascending leaf geometry */}
-          <g className="ww-petal-group ww-petal-breathe-a">
-            {/* Left sweeping book-leaf wing */}
-            <path
-              d="M 600 618 C 460 545, 315 548, 225 578 C 242 365, 378 195, 586 150 C 515 245, 505 330, 560 400 C 495 362, 430 315, 372 308 C 446 355, 518 418, 562 496 C 482 475, 345 480, 232 522 C 350 502, 495 516, 600 618 Z"
-              fill="url(#wwPetalLeft)"
-              stroke="url(#wwRimGold)"
-              strokeWidth="1.2"
-            />
-          </g>
-
-          <g className="ww-petal-group ww-petal-breathe-b">
-            {/* Upper-right ascending flagship leaf */}
-            <path
-              d="M 600 618 C 675 512, 702 428, 650 342 C 708 282, 775 242, 855 215 C 765 268, 710 316, 675 375 C 768 370, 848 398, 916 440 C 958 295, 976 168, 985 72 C 835 128, 678 165, 616 276 C 584 334, 622 410, 612 486 C 608 532, 602 578, 600 618 Z"
-              fill="url(#wwPetalRight)"
-              stroke="url(#wwRimGold)"
-              strokeWidth="1.35"
-            />
-          </g>
-
-          <g className="ww-petal-group ww-petal-breathe-c">
-            {/* Lower-right open folio wing */}
-            <path
-              d="M 600 618 C 728 548, 868 548, 978 584 C 956 490, 910 422, 818 392 C 735 366, 668 415, 646 476 C 630 522, 615 572, 600 618 Z"
-              fill="url(#wwPetalLower)"
-              stroke="rgba(230, 194, 122, 0.34)"
-              strokeWidth="1.1"
-            />
-          </g>
-
-          {/* Luminous Ascending Growth Veins (Directly mirrors the negative-space ascending path in the Logo) */}
+          {/* Continuous Travelling Liquid-Gold & Orchid Plasma Sweeps Along r=610 Eclipse Edge */}
           <path
-            d="M 600 618 C 635 515, 636 420, 586 332 C 542 252, 578 175, 658 104"
-            stroke="rgba(230, 194, 122, 0.28)"
-            strokeWidth="1.6"
+            key={`sweep_a_${pulseSeq}`}
+            className="ec-comet ec-comet-gold"
+            d="M 220.3 610.1 A 610 610 0 0 1 1219.7 610.1"
+            stroke="url(#ecCometGold)"
+            strokeWidth="4.2"
             strokeLinecap="round"
+            filter="url(#ecGlowSharp)"
           />
           <path
-            d="M 615 415 C 668 345, 745 275, 868 205"
-            stroke="rgba(218, 162, 232, 0.25)"
-            strokeWidth="1.3"
+            key={`sweep_b_${pulseSeq}`}
+            className="ec-comet ec-comet-violet"
+            d="M 1219.7 610.1 A 610 610 0 0 0 220.3 610.1"
+            stroke="url(#ecCometViolet)"
+            strokeWidth="3.2"
             strokeLinecap="round"
+            filter="url(#ecGlowSharp)"
           />
-          <path
-            d="M 594 468 C 530 398, 456 346, 368 308"
-            stroke="rgba(218, 162, 232, 0.22)"
-            strokeWidth="1.2"
-            strokeLinecap="round"
-          />
-
-          {/* Flowing Liquid-Gold Light Pulses climbing the veins */}
-          <path
-            key={`main_vein_${pulseSeq}`}
-            className="ww-vein-flow ww-vein-flow-1"
-            d="M 600 618 C 635 515, 636 420, 586 332 C 542 252, 578 175, 658 104"
-            stroke="url(#wwVeinPulse)"
-            strokeWidth="2.6"
-            strokeLinecap="round"
-            filter="url(#wwSoftGlow)"
-          />
-          <path
-            key={`right_vein_${pulseSeq}`}
-            className="ww-vein-flow ww-vein-flow-2"
-            d="M 615 415 C 668 345, 745 275, 868 205"
-            stroke="url(#wwVeinPulse)"
-            strokeWidth="2.1"
-            strokeLinecap="round"
-            filter="url(#wwSoftGlow)"
-          />
-          <path
-            key={`left_vein_${pulseSeq}`}
-            className="ww-vein-flow ww-vein-flow-3"
-            d="M 594 468 C 530 398, 456 346, 368 308"
-            stroke="url(#wwVeinPulse)"
-            strokeWidth="1.8"
-            strokeLinecap="round"
-          />
-
-          {/* Glowing Origin Spine Seed */}
-          <circle cx="600" cy="618" r="5" fill="#F3D695" opacity="0.85" filter="url(#wwSoftGlow)" />
-          <circle cx="600" cy="618" r="14" stroke="rgba(230, 194, 122, 0.35)" strokeWidth="1" className="ww-seed-ring" />
         </svg>
       </div>
 
-      {/* Plane 3: Subtle Rising Champagne-Gold Light Motes (Poetic Pollen, Not Spiderwebs) */}
-      <div ref={frontPlaneRef} className="ww-plane ww-plane-front">
-        {[
-          { left: '16%', bottom: '18%', delay: '0s', dur: '9s', size: 3 },
-          { left: '28%', bottom: '32%', delay: '2.4s', dur: '11s', size: 2.5 },
-          { left: '42%', bottom: '14%', delay: '1.2s', dur: '10s', size: 3.5 },
-          { left: '56%', bottom: '24%', delay: '3.6s', dur: '12s', size: 2.5 },
-          { left: '68%', bottom: '16%', delay: '0.8s', dur: '9.5s', size: 3 },
-          { left: '78%', bottom: '36%', delay: '4.1s', dur: '11.5s', size: 2.5 },
-          { left: '86%', bottom: '22%', delay: '1.9s', dur: '10.5s', size: 3 },
-          { left: '22%', bottom: '52%', delay: '3.1s', dur: '13s', size: 2 },
-          { left: '74%', bottom: '56%', delay: '0.5s', dur: '12.5s', size: 2.5 },
-          { left: '50%', bottom: '44%', delay: '2.8s', dur: '11s', size: 2 },
-        ].map((m, i) => (
-          <i
-            key={i}
-            className="ww-mote"
-            style={{
-              left: m.left,
-              bottom: m.bottom,
-              width: m.size,
-              height: m.size,
-              animationDelay: m.delay,
-              animationDuration: m.dur,
-            }}
-          />
-        ))}
-      </div>
-
-      {/* Subtle 2% Film Grain Texture Over Velvet */}
-      <div className="ww-grain" />
+      {/* Ultra-Fine Velvet Matte Grain */}
+      <div className="eclipse-grain" />
     </div>
   );
 }

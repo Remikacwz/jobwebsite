@@ -75,6 +75,56 @@ export const PRESET_META: Record<
   growth: { label: '平台成长优先', desc: '最看重平台背书、技术/业务成长空间与长期薪资潜力' },
 };
 
+export interface ScoreWeightConfig {
+  y3: number;
+  sav: number;
+  cash: number;
+  hourly: number;
+  wlb: number;
+  growth: number;
+  stab: number;
+  city: number;
+}
+
+export const SCORE_WEIGHTS: Record<ComparePreset, ScoreWeightConfig> = {
+  balanced: { y3: 0.25, sav: 0.2, cash: 0.1, hourly: 0.15, wlb: 0.1, growth: 0.1, stab: 0.05, city: 0.05 },
+  money: { y3: 0.38, sav: 0.32, cash: 0.15, hourly: 0.05, wlb: 0.03, growth: 0.04, stab: 0.02, city: 0.01 },
+  wlb: { y3: 0.1, sav: 0.15, cash: 0.05, hourly: 0.3, wlb: 0.22, growth: 0.05, stab: 0.08, city: 0.05 },
+  growth: { y3: 0.22, sav: 0.1, cash: 0.08, hourly: 0.05, wlb: 0.05, growth: 0.35, stab: 0.05, city: 0.1 },
+};
+
+export const SCORE_DIMENSION_META: Array<{
+  key: keyof ScoreWeightConfig;
+  label: string;
+  group: 'objective' | 'subjective';
+  desc: string;
+}> = [
+  { key: 'y3', label: '3 年真实总价值', group: 'objective', desc: '3 年年入账 + 税后签字费 + 折现股票，组内最高计 100 分' },
+  { key: 'sav', label: '扣除开支年净存', group: 'objective', desc: '实际年入账减去该城市生活租房开支，组内最高计 100 分' },
+  { key: 'hourly', label: '真实税后时薪', group: 'objective', desc: '按每周实际工时折算税后时薪，组内最高计 100 分' },
+  { key: 'cash', label: '首年税前现金', group: 'objective', desc: '不含一次性签字费与股票的稳定年薪，组内最高计 100 分' },
+  { key: 'wlb', label: 'WLB 舒适度', group: 'subjective', desc: '个人 1–5 分主观评定（每分折合 20 分）' },
+  { key: 'growth', label: '成长与平台', group: 'subjective', desc: '平台背书、技术/业务含金量与跳槽溢价（1–5 分）' },
+  { key: 'stab', label: '岗位稳定性', group: 'subjective', desc: '裁员风险、考核压力与长期稳健度（1–5 分）' },
+  { key: 'city', label: '城市/离家偏好', group: 'subjective', desc: '定居意愿、落户政策与家庭距离（1–5 分）' },
+];
+
+export const SUBJECTIVE_SCORE_GUIDE: Record<number, { title: string; desc: string }> = {
+  1: { title: '明显短板', desc: '如 996 高压 / 平台弱 / 异地不便' },
+  2: { title: '偏弱妥协', desc: '略低于预期，但仍可接受' },
+  3: { title: '行业常规', desc: '中性基准线，不加分也不扣分' },
+  4: { title: '较有优势', desc: '显著好于同行平均水平' },
+  5: { title: '核心亮点', desc: '如 965 双休 / 顶配平台 / 央国企强稳 / 理想城市' },
+};
+
+export interface OfferScoreBreakdown {
+  total: number;
+  objectivePts: number;
+  subjectivePts: number;
+  objectiveWeightPct: number;
+  subjectiveWeightPct: number;
+}
+
 export interface OfferMetrics {
   fixedCashWan: number;
   bonusCashWan: number;
@@ -87,7 +137,8 @@ export interface OfferMetrics {
   personalSocialWan: number;
   personalHousingWan: number;
   totalHousingWan: number; // 双边免税公积金
-  rentDeductionWan: number; // 住房租金专项附加扣除（万/年）
+  monthlyTaxDeductionYuan: number; // 个人填写的专项附加扣除（元/月）
+  rentDeductionWan: number; // 专项附加扣除年化额（万/年）
   mergedTaxWan: number; // 合并计税估算个税（万/年）
   separateTaxWan: number; // 年终奖单独计税估算个税（万/年）
   bonusTaxSavedWan: number; // 单独计税相比合并计税可节税额（正值=单独计税更省，负值=并入计税更省）
@@ -198,7 +249,11 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
   const weeklyHours = Math.max(20, Number(item.weekly_hours) || 45);
   const livingY = Math.max(0, Number(item.monthly_living_yuan) || 0);
   const usedSeparateBonusTax = item.separate_bonus_tax ?? true;
-  const usedRentDeduction = item.housing_rent_deduction ?? true;
+  const monthlyTaxDeductionYuan =
+    item.monthly_tax_deduction_yuan != null
+      ? Math.max(0, Number(item.monthly_tax_deduction_yuan) || 0)
+      : 0;
+  const usedRentDeduction = monthlyTaxDeductionYuan > 0;
 
   const fixedBaseWan = (monthlyK * Math.min(months, 12)) / 10;
   const allowanceAnnualWan = (allowanceY * 12) / 10000;
@@ -224,7 +279,7 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
   const personalSocialWan = (cappedSocialMonthly * 12 * 0.105) / 10000;
   const personalHousingWan = (cappedHousingMonthly * 12 * (housingRate / 100)) / 10000;
   const totalHousingWan = personalHousingWan * 2;
-  const rentDeductionWan = usedRentDeduction ? suggestCityRentDeductionWan(item.city) : 0;
+  const rentDeductionWan = (monthlyTaxDeductionYuan * 12) / 10000;
 
   const baseDeductionsWan = 6 + personalSocialWan + personalHousingWan + rentDeductionWan;
   const mergedTaxableWan = Math.max(0, cashAnnualWan - baseDeductionsWan);
@@ -263,6 +318,7 @@ export function computeOfferMetrics(item: CompareOfferItem): OfferMetrics {
     personalSocialWan: r1(personalSocialWan),
     personalHousingWan: r1(personalHousingWan),
     totalHousingWan: r1(totalHousingWan),
+    monthlyTaxDeductionYuan: r0(monthlyTaxDeductionYuan),
     rentDeductionWan: r2(rentDeductionWan),
     mergedTaxWan: r1(mergedTaxWan),
     separateTaxWan: r1(separateTaxWan),
@@ -311,11 +367,11 @@ export function computeOfferRadarSeries(
   });
 }
 
-export function computeCompositeScores(
+export function computeScoreBreakdowns(
   offers: CompareOfferItem[],
   metricsList: OfferMetrics[],
   preset: ComparePreset
-): number[] {
+): OfferScoreBreakdown[] {
   if (!offers.length) return [];
 
   const maxOf = (arr: number[], floor = 1) => Math.max(floor, ...arr);
@@ -325,16 +381,9 @@ export function computeCompositeScores(
   const minSav = Math.min(0, ...metricsList.map((m) => m.annualSavingsWan));
   const maxSav = maxOf(metricsList.map((m) => m.annualSavingsWan - minSav), 10);
 
-  const weights: Record<
-    ComparePreset,
-    { y3: number; sav: number; cash: number; hourly: number; wlb: number; growth: number; stab: number; city: number }
-  > = {
-    balanced: { y3: 0.25, sav: 0.2, cash: 0.1, hourly: 0.15, wlb: 0.1, growth: 0.1, stab: 0.05, city: 0.05 },
-    money: { y3: 0.38, sav: 0.32, cash: 0.15, hourly: 0.05, wlb: 0.03, growth: 0.04, stab: 0.02, city: 0.01 },
-    wlb: { y3: 0.1, sav: 0.15, cash: 0.05, hourly: 0.3, wlb: 0.22, growth: 0.05, stab: 0.08, city: 0.05 },
-    growth: { y3: 0.22, sav: 0.1, cash: 0.08, hourly: 0.05, wlb: 0.05, growth: 0.35, stab: 0.05, city: 0.1 },
-  };
-  const w = weights[preset];
+  const w = SCORE_WEIGHTS[preset];
+  const objectiveWeightPct = Math.round((w.y3 + w.sav + w.cash + w.hourly) * 100);
+  const subjectiveWeightPct = Math.round((w.wlb + w.growth + w.stab + w.city) * 100);
 
   return offers.map((o, i) => {
     const m = metricsList[i];
@@ -347,17 +396,24 @@ export function computeCompositeScores(
     const sStab = ((o.score_stability || 3) / 5) * 100;
     const sCity = ((o.score_city || 3) / 5) * 100;
 
-    const total =
-      sY3 * w.y3 +
-      sSav * w.sav +
-      sCash * w.cash +
-      sHourly * w.hourly +
-      sWlb * w.wlb +
-      sGrowth * w.growth +
-      sStab * w.stab +
-      sCity * w.city;
-    return Math.round(total);
+    const objectivePts = sY3 * w.y3 + sSav * w.sav + sCash * w.cash + sHourly * w.hourly;
+    const subjectivePts = sWlb * w.wlb + sGrowth * w.growth + sStab * w.stab + sCity * w.city;
+    return {
+      total: Math.round(objectivePts + subjectivePts),
+      objectivePts: r1(objectivePts),
+      subjectivePts: r1(subjectivePts),
+      objectiveWeightPct,
+      subjectiveWeightPct,
+    };
   });
+}
+
+export function computeCompositeScores(
+  offers: CompareOfferItem[],
+  metricsList: OfferMetrics[],
+  preset: ComparePreset
+): number[] {
+  return computeScoreBreakdowns(offers, metricsList, preset).map((b) => b.total);
 }
 
 export function createEmptyOffer(idx: number): CompareOfferItem {
@@ -382,7 +438,7 @@ export function createEmptyOffer(idx: number): CompareOfferItem {
     weekly_hours: 48,
     monthly_living_yuan: 6800,
     separate_bonus_tax: true,
-    housing_rent_deduction: true,
+    monthly_tax_deduction_yuan: 0,
     score_wlb: 3,
     score_growth: 4,
     score_stability: 3,
@@ -413,7 +469,7 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     weekly_hours: 54,
     monthly_living_yuan: 6200,
     separate_bonus_tax: true,
-    housing_rent_deduction: true,
+    monthly_tax_deduction_yuan: 0,
     score_wlb: 2,
     score_growth: 5,
     score_stability: 4,
@@ -441,7 +497,7 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     weekly_hours: 56,
     monthly_living_yuan: 6800,
     separate_bonus_tax: true,
-    housing_rent_deduction: true,
+    monthly_tax_deduction_yuan: 0,
     score_wlb: 2,
     score_growth: 5,
     score_stability: 3,
@@ -469,7 +525,7 @@ export const DEMO_OFFERS: CompareOfferItem[] = [
     weekly_hours: 42,
     monthly_living_yuan: 3600,
     separate_bonus_tax: true,
-    housing_rent_deduction: true,
+    monthly_tax_deduction_yuan: 0,
     score_wlb: 5,
     score_growth: 3,
     score_stability: 5,

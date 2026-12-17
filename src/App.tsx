@@ -1,7 +1,9 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useState } from 'react';
+import { ArrowUp } from 'lucide-react';
 import {
   api,
   type ApplicationInput,
+  type CompareOfferItem,
   type TrackedApplication,
   type TrackerListResponse,
   type UserProfile,
@@ -10,6 +12,7 @@ import { Header, type NavTab } from './components/Header';
 import { MobileTabBar } from './components/MobileTabBar';
 import { GlassToast, type ToastNotice } from './components/MotionPrimitives';
 import { HomePage } from './pages/HomePage';
+import { DEMO_OFFERS } from './utils/offerCalc';
 import {
   parseHashRoute,
   patchCurrentHashParams,
@@ -84,9 +87,13 @@ export function App() {
 
   // Cross-page deep-link state (hydrated from URL hash)
   const [jobsViewPreset, setJobsViewPreset] = useState(init.jobsView);
+  const [jobsQueryPreset, setJobsQueryPreset] = useState('');
+  const [jobsQuerySeq, setJobsQuerySeq] = useState(0);
   const [trackerInitialView, setTrackerInitialView] = useState<TrackerBoardView>(init.trackerView);
   const [jobsProfileSeq, setJobsProfileSeq] = useState(0);
   const [offersProfileSeq, setOffersProfileSeq] = useState(0);
+  const [compareRefreshKey, setCompareRefreshKey] = useState(0);
+  const [showBackTop, setShowBackTop] = useState(false);
   const [riPreset, setRiPreset] = useState<{
     region: string;
     industry: string;
@@ -140,6 +147,15 @@ export function App() {
     };
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
+  }, []);
+
+  useEffect(() => {
+    const onScroll = () => {
+      setShowBackTop(window.scrollY > 520);
+    };
+    window.addEventListener('scroll', onScroll, { passive: true });
+    onScroll();
+    return () => window.removeEventListener('scroll', onScroll);
   }, []);
 
   const refreshTracker = useCallback(async () => {
@@ -219,6 +235,47 @@ export function App() {
     return res.imported;
   }
 
+  async function handleAddEmployerToCompare(item: CompareOfferItem) {
+    try {
+      const current = await api.getCompareState().catch(() => ({ preset: 'balanced' as const, offers: [] }));
+      const base = current.offers && current.offers.length >= 2 ? current.offers : DEMO_OFFERS;
+      const existingIdx = base.findIndex(
+        (o) => o.company_name.trim().toLowerCase() === item.company_name.trim().toLowerCase()
+      );
+      const activeCount = base.filter((o, idx) => o.active ?? idx < 4).length;
+      let nextOffers: CompareOfferItem[];
+      if (existingIdx >= 0) {
+        nextOffers = base.map((o, idx) =>
+          idx === existingIdx ? { ...item, id: o.id, active: true } : o
+        );
+      } else if (base.length < 16) {
+        nextOffers = [
+          ...base,
+          { ...item, active: activeCount < 4 },
+        ];
+      } else {
+        nextOffers = [...base.slice(0, 15), { ...item, active: activeCount < 4 }];
+      }
+      await api.saveCompareState({ preset: current.preset || 'balanced', offers: nextOffers });
+      setCompareRefreshKey((k) => k + 1);
+      const estAnnual = Math.round((item.monthly_k * item.months) / 10);
+      showToast({
+        title: '已加入 Offer 对比器',
+        detail: `${item.company_name} · 预填约 ${estAnnual}万/年 (${item.city})`,
+        actionLabel: '打开 Offer 对比',
+        onAction: () => {
+          closeEmployer();
+          navigateTab('compare');
+        },
+      });
+    } catch {
+      showToast({
+        title: '加入对比失败',
+        detail: '请稍后重试或直接前往 Offer 对比页手动添加',
+      });
+    }
+  }
+
   function openEmployer(name: string, id?: number) {
     setDrawerEmployer({ name, id });
     patchCurrentHashParams({ employer: name, employerId: id, offer: undefined }, false);
@@ -265,6 +322,8 @@ export function App() {
           <HomePage
             profile={profile}
             trackerData={trackerData}
+            trackedByJobKey={trackedByJobKey}
+            onTrackJob={handleCreateApplication}
             onNavigate={(tab) => navigateTab(tab)}
             onSelectEmployer={(name) => openEmployer(name)}
             onOpenCommandPalette={() => setCmdkOpen(true)}
@@ -292,6 +351,8 @@ export function App() {
           {activeTab === 'jobs' && (
             <JobsPage
               initialView={jobsViewPreset}
+              initialQuery={jobsQueryPreset}
+              initialQuerySeq={jobsQuerySeq}
               autoApplyProfileSeq={jobsProfileSeq}
               profile={profile}
               trackedByJobKey={trackedByJobKey}
@@ -335,6 +396,7 @@ export function App() {
 
           {activeTab === 'compare' && (
             <OfferComparePage
+              key={compareRefreshKey}
               trackedApplications={trackerData?.items || []}
               onSelectEmployer={(name) => openEmployer(name)}
             />
@@ -381,6 +443,7 @@ export function App() {
             employerId={drawerEmployer.id || null}
             trackedByJobKey={trackedByJobKey}
             onTrackApplication={handleCreateApplication}
+            onAddToCompare={handleAddEmployerToCompare}
             onClose={closeEmployer}
             onSelectEmployer={(name) => openEmployer(name)}
             onSelectOffer={(id) => openOffer(id)}
@@ -415,6 +478,12 @@ export function App() {
               setJobsViewPreset(view);
               navigateTab('jobs', { view: view === '全部岗位' ? undefined : view });
             }}
+            onSearchJobs={(q) => {
+              setJobsViewPreset('全部岗位');
+              setJobsQueryPreset(q);
+              setJobsQuerySeq((s) => s + 1);
+              navigateTab('jobs', { q });
+            }}
             onOpenTrackerCalendar={() => {
               setTrackerInitialView('calendar');
               navigateTab('tracker', { view: 'calendar' });
@@ -423,6 +492,18 @@ export function App() {
           />
         )}
       </Suspense>
+
+      {showBackTop && !drawerEmployer && drawerOfferId === null && !cmdkOpen && !profileModalOpen && (
+        <button
+          type="button"
+          className="back-to-top-btn"
+          onClick={() => window.scrollTo({ top: 0, behavior: 'smooth' })}
+          aria-label="返回顶部"
+          title="返回顶部"
+        >
+          <ArrowUp size={16} />
+        </button>
+      )}
 
       <GlassToast notice={toast} onDismiss={() => setToast(null)} />
 

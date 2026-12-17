@@ -20,6 +20,7 @@ import {
 } from '../api/client';
 import { OwnershipBadge } from './Badge';
 import { CompanyLogo } from './CompanyMonogram';
+import { formatHeroPayBadge } from '../utils/jobFormat';
 
 const WEEKDAYS = ['一', '二', '三', '四', '五', '六', '日'];
 
@@ -364,6 +365,15 @@ export function TrackerCalendar({
                     </div>
                   )}
                 </div>
+
+                {/* Mobile-only compact iOS indicator dots */}
+                <div className="cal-mobile-dots" aria-hidden="true">
+                  {pEvents.some((ev) => ev.kind === 'step') && <i className="cal-m-dot dot-step" />}
+                  {pEvents.some((ev) => ev.kind === 'deadline') && (
+                    <i className="cal-m-dot dot-ddl" />
+                  )}
+                  {pubDay && pubDay.count > 0 && <i className="cal-m-dot dot-pub" />}
+                </div>
               </div>
             );
           })}
@@ -552,23 +562,27 @@ export function TrackerCalendar({
                         <OwnershipBadge ownership={job.ownership} />
                       </div>
 
-                      {job.pay_hint && (
-                        <div style={{ marginTop: 4 }}>
-                          <button
-                            type="button"
-                            className="badge badge-pay"
-                            style={{ cursor: 'pointer', fontSize: 10.5 }}
-                            onClick={() =>
-                              onSelectEmployer(
-                                job.pay_hint!.employer_name,
-                                job.pay_hint!.master_id || undefined
-                              )
-                            }
-                          >
-                            <Sparkles size={10} /> {job.pay_hint.pay_badge}
-                          </button>
-                        </div>
-                      )}
+                      {job.pay_hint && (() => {
+                        const cleanPay = formatHeroPayBadge(job.pay_hint.pay_badge);
+                        return (
+                          <div style={{ marginTop: 4 }}>
+                            <button
+                              type="button"
+                              className="badge badge-pay"
+                              style={{ cursor: 'pointer', fontSize: 10.5 }}
+                              onClick={() =>
+                                onSelectEmployer(
+                                  job.pay_hint!.employer_name,
+                                  job.pay_hint!.master_id || undefined
+                                )
+                              }
+                            >
+                              <Sparkles size={10} /> {cleanPay.label} · {cleanPay.value}
+                              {cleanPay.hasAnnualUnit ? '/年' : ''}
+                            </button>
+                          </div>
+                        );
+                      })()}
 
                       <div className="cal-pub-pos">
                         {job.positions || '详见官方公告'}

@@ -10,6 +10,7 @@ import {
   getEmployerDetail,
   getEmployersCatalog,
   queryCompanyDirectory,
+  queryEnrichedEmployers,
   suggestEmployers,
 } from './employers.mjs';
 import { getOfferDetail, getOfferFacets, searchOffers } from './offers.mjs';
@@ -353,6 +354,23 @@ export function handleApiRequest(req, res) {
           source: sp.get('source') || '',
           city: sp.get('city') || '',
           hasSite: sp.get('has_site') === '1' || sp.get('has_site') === 'true',
+          page: Number(sp.get('page') || 1),
+          pageSize: Number(sp.get('page_size') || 24),
+        })
+      );
+      return true;
+    }
+    if (pathname === '/api/employers/enriched') {
+      sendJson(
+        res,
+        200,
+        queryEnrichedEmployers({
+          q: sp.get('q') || '',
+          industry: sp.get('industry') || '',
+          ownership: sp.get('ownership') || '',
+          city: sp.get('city') || '',
+          onlyPriced: sp.get('only_priced') === '1' || sp.get('only_priced') === 'true',
+          sort: sp.get('sort') || 'default',
           page: Number(sp.get('page') || 1),
           pageSize: Number(sp.get('page_size') || 24),
         })

@@ -543,7 +543,7 @@ export function saveCompareState(payload = {}) {
   const preset = ['money', 'wlb', 'growth', 'balanced'].includes(payload.preset)
     ? payload.preset
     : 'balanced';
-  const offers = Array.isArray(payload.offers) ? payload.offers.slice(0, 4) : [];
+  const offers = Array.isArray(payload.offers) ? payload.offers.slice(0, 16) : [];
   const now = nowIso();
   trackerDb
     .prepare(

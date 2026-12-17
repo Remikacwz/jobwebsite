@@ -1,0 +1,478 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>水木观畴 Offer · 手机端实时模拟器 (390×844)</title>
+    <link rel="icon" type="image/png" href="/logo-square.png" />
+    <style>
+      :root {
+        --bg-desk: radial-gradient(ellipse 80% 70% at 50% 0%, #241036 0%, #12081b 58%, #0a050f 100%);
+        --glass: rgba(255, 255, 255, 0.06);
+        --glass-border: rgba(230, 194, 122, 0.22);
+        --gold: #f3d695;
+        --plum: #83358e;
+        --text: #faf6fd;
+        --muted: rgba(235, 224, 244, 0.68);
+      }
+      * {
+        box-sizing: border-box;
+      }
+      html,
+      body {
+        margin: 0;
+        padding: 0;
+        width: 100%;
+        height: 100%;
+        background: var(--bg-desk);
+        color: var(--text);
+        font-family: -apple-system, BlinkMacSystemFont, "PingFang SC", "Hiragino Sans GB", sans-serif;
+        overflow: hidden;
+      }
+      .studio {
+        display: flex;
+        flex-direction: column;
+        height: 100vh;
+        width: 100vw;
+      }
+      .studio-bar {
+        height: 54px;
+        flex-shrink: 0;
+        padding: 0 20px;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        background: rgba(16, 7, 24, 0.72);
+        backdrop-filter: blur(16px);
+        -webkit-backdrop-filter: blur(16px);
+        border-bottom: 1px solid rgba(255, 255, 255, 0.09);
+        z-index: 10;
+      }
+      .studio-brand {
+        display: inline-flex;
+        align-items: center;
+        gap: 10px;
+        font-size: 13px;
+        font-weight: 600;
+        color: var(--text);
+        white-space: nowrap;
+      }
+      .studio-brand-badge {
+        display: inline-flex;
+        align-items: center;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.94);
+      }
+      .studio-brand-badge img {
+        height: 20px;
+        display: block;
+      }
+      .studio-tag {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 11px;
+        padding: 3px 9px;
+        border-radius: 999px;
+        background: rgba(243, 214, 149, 0.14);
+        border: 1px solid rgba(243, 214, 149, 0.34);
+        color: var(--gold);
+      }
+      .device-pills {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+        padding: 3px;
+        border-radius: 999px;
+        background: rgba(255, 255, 255, 0.06);
+        border: 1px solid rgba(255, 255, 255, 0.12);
+      }
+      .device-pill {
+        border: 0;
+        background: transparent;
+        color: var(--muted);
+        font-size: 12px;
+        font-weight: 600;
+        padding: 5px 12px;
+        border-radius: 999px;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: all 0.18s ease;
+      }
+      .device-pill:hover {
+        color: #ffffff;
+      }
+      .device-pill.active {
+        background: linear-gradient(135deg, rgba(230, 194, 122, 0.28) 0%, rgba(131, 53, 142, 0.48) 100%);
+        color: #fff6e0;
+        box-shadow: inset 0 0 0 1px rgba(243, 214, 149, 0.52);
+      }
+      .studio-right {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+      }
+      .studio-btn {
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        background: rgba(255, 255, 255, 0.06);
+        color: var(--text);
+        font-size: 12px;
+        font-weight: 500;
+        padding: 5px 11px;
+        border-radius: 999px;
+        text-decoration: none;
+        cursor: pointer;
+        white-space: nowrap;
+        transition: border-color 0.16s, background 0.16s;
+      }
+      .studio-btn:hover {
+        border-color: rgba(243, 214, 149, 0.55);
+        background: rgba(255, 255, 255, 0.12);
+      }
+
+      /* Centered Stage Auto-Fitting Phone Frame */
+      .stage {
+        flex: 1;
+        min-height: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 18px 24px 20px;
+        position: relative;
+      }
+      .device-shell-wrap {
+        transform-origin: center center;
+        transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+      }
+      .device-frame {
+        position: relative;
+        padding: 12px;
+        border-radius: 54px;
+        background: linear-gradient(150deg, #3c3445 0%, #1d1824 40%, #100d15 100%);
+        box-shadow:
+          0 40px 100px rgba(0, 0, 0, 0.72),
+          0 0 0 1.5px rgba(255, 255, 255, 0.16),
+          0 0 0 4px rgba(18, 12, 24, 0.9),
+          0 0 60px rgba(131, 53, 142, 0.24),
+          inset 0 1px 1px rgba(255, 255, 255, 0.25);
+        transition: border-radius 0.25s ease;
+      }
+      .device-frame.is-tablet {
+        border-radius: 34px;
+        padding: 14px;
+      }
+      .device-screen {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        border-radius: 42px;
+        overflow: hidden;
+        background: #14091d;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+      }
+      .device-frame.is-tablet .device-screen {
+        border-radius: 22px;
+      }
+
+      /* Realistic iOS Status Bar + Dynamic Island */
+      .ios-status-bar {
+        height: 40px;
+        flex-shrink: 0;
+        background: #14091d;
+        color: #ffffff;
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        padding: 0 24px;
+        font-size: 13px;
+        font-weight: 600;
+        position: relative;
+        user-select: none;
+        z-index: 3;
+      }
+      .ios-status-bar.is-light-page {
+        background: #ffffff;
+        color: #1d1522;
+      }
+      .dynamic-island {
+        position: absolute;
+        left: 50%;
+        top: 8px;
+        transform: translateX(-50%);
+        width: 104px;
+        height: 24px;
+        border-radius: 999px;
+        background: #07050a;
+        box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.06);
+      }
+      .device-frame.is-tablet .dynamic-island {
+        display: none;
+      }
+      .ios-indicators {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11px;
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      }
+      .ios-battery {
+        width: 22px;
+        height: 11px;
+        border: 1.4px solid currentColor;
+        border-radius: 3px;
+        padding: 1.5px;
+        position: relative;
+        display: inline-flex;
+      }
+      .ios-battery::after {
+        content: '';
+        position: absolute;
+        right: -3.5px;
+        top: 2.5px;
+        width: 2px;
+        height: 4px;
+        border-radius: 0 1px 1px 0;
+        background: currentColor;
+      }
+      .ios-battery-fill {
+        width: 100%;
+        height: 100%;
+        background: currentColor;
+        border-radius: 1px;
+      }
+
+      .sim-iframe {
+        border: 0;
+        display: block;
+        background: #ffffff;
+      }
+
+      .ios-home-indicator {
+        position: absolute;
+        left: 50%;
+        bottom: 6px;
+        transform: translateX(-50%);
+        width: 126px;
+        height: 4px;
+        border-radius: 999px;
+        background: rgba(29, 21, 34, 0.28);
+        pointer-events: none;
+        z-index: 4;
+      }
+
+      /* Side quick page switcher floating quietly on wide screens */
+      .side-jumps {
+        position: absolute;
+        right: 24px;
+        top: 50%;
+        transform: translateY(-50%);
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        padding: 12px;
+        border-radius: 16px;
+        background: rgba(255, 255, 255, 0.045);
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        backdrop-filter: blur(12px);
+      }
+      .side-jumps-title {
+        font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+        color: var(--gold);
+        text-transform: uppercase;
+        padding: 0 4px 4px;
+      }
+      .side-jump-btn {
+        border: 1px solid rgba(255, 255, 255, 0.1);
+        background: rgba(255, 255, 255, 0.04);
+        color: rgba(247, 240, 252, 0.86);
+        font-size: 12px;
+        font-weight: 500;
+        padding: 6px 12px;
+        border-radius: 10px;
+        text-align: left;
+        cursor: pointer;
+        transition: all 0.15s ease;
+      }
+      .side-jump-btn:hover {
+        border-color: rgba(243, 214, 149, 0.5);
+        background: rgba(243, 214, 149, 0.14);
+        color: #ffffff;
+      }
+      @media (max-width: 960px) {
+        .side-jumps {
+          display: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <script>
+      // If actually opened on a real phone screen, jump directly into full-screen mobile app
+      if (window.innerWidth <= 767 && window.self === window.top) {
+        window.location.replace('/?embedded=mobile' + (window.location.hash || '#/'));
+      }
+    </script>
+
+    <div class="studio">
+      <header class="studio-bar">
+        <div class="studio-brand">
+          <span class="studio-brand-badge">
+            <img src="/logo-horizontal.png" alt="Offer 水木观畴" />
+          </span>
+          <span class="studio-tag" id="sizeTag">iPhone 15 Pro · 390 × 844</span>
+        </div>
+
+        <div class="device-pills" role="tablist" aria-label="切换模拟设备尺寸">
+          <button type="button" class="device-pill active" data-device="iphone15">
+            iPhone 15 Pro (390)
+          </button>
+          <button type="button" class="device-pill" data-device="iphonese">
+            iPhone SE (375)
+          </button>
+          <button type="button" class="device-pill" data-device="ipad">
+            iPad 平板 (820)
+          </button>
+        </div>
+
+        <div class="studio-right">
+          <button type="button" class="studio-btn" id="reloadBtn">刷新机内页</button>
+          <a class="studio-btn" href="http://127.0.0.1:5173/" target="_blank" rel="noreferrer">
+            打开 PC 端 (5173) ↗
+          </a>
+        </div>
+      </header>
+
+      <main class="stage" id="stage">
+        <div class="device-shell-wrap" id="shellWrap">
+          <div class="device-frame" id="deviceFrame">
+            <div class="device-screen">
+              <div class="ios-status-bar" id="statusBar">
+                <span id="clockText">9:41</span>
+                <span class="dynamic-island" aria-hidden="true"></span>
+                <span class="ios-indicators">
+                  <span>5G</span>
+                  <span class="ios-battery"><span class="ios-battery-fill"></span></span>
+                </span>
+              </div>
+              <iframe
+                id="simFrame"
+                class="sim-iframe"
+                src="/?embedded=mobile#/"
+                width="390"
+                height="804"
+                title="水木观畴 Offer 手机端实时预览"
+              ></iframe>
+              <div class="ios-home-indicator" aria-hidden="true"></div>
+            </div>
+          </div>
+        </div>
+
+        <aside class="side-jumps" aria-label="快捷切换手机页面">
+          <div class="side-jumps-title">快捷跳转机内页</div>
+          <button type="button" class="side-jump-btn" data-hash="#/">首页概览 (深紫首屏)</button>
+          <button type="button" class="side-jump-btn" data-hash="#/jobs">2027 校招广场</button>
+          <button type="button" class="side-jump-btn" data-hash="#/employers">查企查薪 &amp; 名录</button>
+          <button type="button" class="side-jump-btn" data-hash="#/tracker">我的投递 &amp; 月历</button>
+          <button type="button" class="side-jump-btn" data-hash="#/compare">Offer 横向对比</button>
+          <button type="button" class="side-jump-btn" data-hash="#/region-industry">地区 × 产业链</button>
+          <button type="button" class="side-jump-btn" data-hash="#/offers">往届真实 Offer 库</button>
+        </aside>
+      </main>
+    </div>
+
+    <script>
+      const DEVICES = {
+        iphone15: { label: 'iPhone 15 Pro · 390 × 844', w: 390, h: 804, tablet: false },
+        iphonese: { label: 'iPhone SE · 375 × 667', w: 375, h: 627, tablet: false },
+        ipad: { label: 'iPad Air · 820 × 1080', w: 820, h: 1040, tablet: true },
+      };
+
+      let activeDevice = 'iphone15';
+      const frame = document.getElementById('simFrame');
+      const shellWrap = document.getElementById('shellWrap');
+      const deviceFrame = document.getElementById('deviceFrame');
+      const stage = document.getElementById('stage');
+      const sizeTag = document.getElementById('sizeTag');
+      const statusBar = document.getElementById('statusBar');
+
+      function updateClock() {
+        const now = new Date();
+        const hh = String(now.getHours()).padStart(2, '0');
+        const mm = String(now.getMinutes()).padStart(2, '0');
+        document.getElementById('clockText').textContent = hh + ':' + mm;
+      }
+      updateClock();
+      setInterval(updateClock, 30000);
+
+      function fitScale() {
+        const d = DEVICES[activeDevice];
+        const totalW = d.w + (d.tablet ? 28 : 24);
+        const totalH = d.h + 40 + (d.tablet ? 28 : 24);
+        const availW = stage.clientWidth - (window.innerWidth > 960 ? 220 : 32);
+        const availH = stage.clientHeight - 24;
+        const scale = Math.min(1, availW / totalW, availH / totalH);
+        shellWrap.style.transform = 'scale(' + Math.max(0.45, scale).toFixed(4) + ')';
+      }
+
+      function applyDevice(key) {
+        activeDevice = key;
+        const d = DEVICES[key];
+        frame.width = String(d.w);
+        frame.height = String(d.h);
+        frame.style.width = d.w + 'px';
+        frame.style.height = d.h + 'px';
+        sizeTag.textContent = d.label;
+        deviceFrame.classList.toggle('is-tablet', d.tablet);
+        document.querySelectorAll('.device-pill').forEach((btn) => {
+          btn.classList.toggle('active', btn.dataset.device === key);
+        });
+        fitScale();
+      }
+
+      function syncStatusBarTheme() {
+        try {
+          const h = frame.contentWindow.location.hash || '#/';
+          const isHome = h === '' || h === '#' || h === '#/' || h.startsWith('#/home');
+          statusBar.classList.toggle('is-light-page', !isHome);
+        } catch (e) {}
+      }
+
+      frame.addEventListener('load', () => {
+        syncStatusBarTheme();
+        try {
+          frame.contentWindow.addEventListener('hashchange', syncStatusBarTheme);
+          // Poll lightly to sync pushState hash changes from urlState.ts
+          setInterval(syncStatusBarTheme, 400);
+        } catch (e) {}
+      });
+
+      document.querySelectorAll('.device-pill').forEach((btn) => {
+        btn.addEventListener('click', () => applyDevice(btn.dataset.device));
+      });
+
+      document.querySelectorAll('.side-jump-btn').forEach((btn) => {
+        btn.addEventListener('click', () => {
+          const hash = btn.dataset.hash || '#/';
+          try {
+            frame.contentWindow.location.hash = hash;
+          } catch (e) {
+            frame.src = '/?embedded=mobile' + hash;
+          }
+        });
+      });
+
+      document.getElementById('reloadBtn').addEventListener('click', () => {
+        try {
+          frame.contentWindow.location.reload();
+        } catch (e) {
+          frame.src = frame.src;
+        }
+      });
+
+      window.addEventListener('resize', fitScale);
+      applyDevice('iphone15');
+    </script>
+  </body>
+</html>

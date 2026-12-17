@@ -9,15 +9,18 @@ import {
   Layers,
   MapPin,
   Plus,
+  Scale,
   Sparkles,
   X,
 } from 'lucide-react';
 import {
   api,
   type ApplicationInput,
+  type CompareOfferItem,
   type EmployerDetailResponse,
   type TrackedApplication,
 } from '../api/client';
+import { suggestCityLiving } from '../utils/offerCalc';
 import { OwnershipBadge, TierBadge } from './Badge';
 import { CompanyLogo } from './CompanyMonogram';
 import { SalaryBar } from './SalaryBar';
@@ -29,6 +32,7 @@ export function EmployerDrawer({
   employerId,
   trackedByJobKey,
   onTrackApplication,
+  onAddToCompare,
   onClose,
   onSelectEmployer,
   onSelectOffer,
@@ -37,6 +41,7 @@ export function EmployerDrawer({
   employerId?: number | null;
   trackedByJobKey: Map<string, TrackedApplication>;
   onTrackApplication: (payload: ApplicationInput) => Promise<void>;
+  onAddToCompare?: (item: CompareOfferItem) => Promise<void>;
   onClose: () => void;
   onSelectEmployer: (name: string) => void;
   onSelectOffer: (chunkId: number) => void;
@@ -46,35 +51,152 @@ export function EmployerDrawer({
   const [error, setError] = useState('');
   const [tab, setTab] = useState<InnerTab>('positions');
   const [addedEmployer, setAddedEmployer] = useState(false);
+  const [addedCompare, setAddedCompare] = useState(false);
+  const [expandedJobKeys, setExpandedJobKeys] = useState<Record<string, boolean>>({});
 
   useEffect(() => {
     if (!employerName && !employerId) return;
     setLoading(true);
     setError('');
     setAddedEmployer(false);
+    setAddedCompare(false);
+    setExpandedJobKeys({});
     api
       .employerDetail({ name: employerName || undefined, id: employerId || undefined })
       .then((res) => {
         setData(res);
         if (res.seed_positions.length > 0) setTab('positions');
+        else if (res.benchmarks.length > 0) setTab('benchmarks');
         else if (res.open_jobs_2027.length > 0) setTab('jobs2027');
         else if (res.real_offers.length > 0) setTab('offers');
-        else if (res.benchmarks.length > 0) setTab('benchmarks');
-        else setTab('positions');
+        else setTab('benchmarks');
       })
       .catch((e) => setError(e instanceof Error ? e.message : '加载失败'))
       .finally(() => setLoading(false));
   }, [employerName, employerId]);
 
   useEffect(() => {
+    if (!employerName && !employerId) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [employerName, employerId, onClose]);
 
   if (!employerName && !employerId) return null;
+
+  // Compute smart headline metrics so non-flagship enriched employers never display useless 0 KPIs
+  const benchLows = (data?.benchmarks || []).map((b) => Number(b.low_wan)).filter((x) => Number.isFinite(x) && x > 0);
+  const benchHighs = (data?.benchmarks || []).map((b) => Number(b.high_wan)).filter((x) => Number.isFinite(x) && x > 0);
+  const benchMin = benchLows.length ? Math.min(...benchLows) : null;
+  const benchMax = benchHighs.length ? Math.max(...benchHighs) : null;
+  const headlinePayText =
+    benchMin != null && benchMax != null
+      ? Math.abs(benchMin - benchMax) < 0.5
+        ? `约${benchMin}万`
+        : `${benchMin}–${benchMax}万`
+      : data?.summary.overall_offer_stats.median != null
+        ? `中位 ${data.summary.overall_offer_stats.median}万`
+        : data?.peer_reference?.ms_stats?.median != null
+          ? `参照 ${data.peer_reference.ms_stats.median}万`
+          : '';
+
+  const estimatedAnnualWan =
+    benchMin != null && benchMax != null
+      ? Math.round(((benchMin + benchMax) / 2) * 10) / 10
+      : data?.summary.overall_offer_stats.median ??
+        data?.peer_reference?.ms_stats?.median ??
+        null;
+
+  const coveredCities = (() => {
+    if (!data) return [] as string[];
+    const set = new Set<string>();
+    for (const b of data.by_base) {
+      if (b.base && b.base !== '全国') set.add(b.base);
+    }
+    for (const bm of data.benchmarks) {
+      for (const c of bm.cities || []) {
+        if (c && c !== '全国' && c !== '海外') set.add(c);
+      }
+    }
+    if (data.profile.hq_city && data.profile.hq_city !== '全国') {
+      set.add(data.profile.hq_city);
+    }
+    return Array.from(set);
+  })();
+
+  function buildCompareItemFromEmployer(d: EmployerDetailResponse): CompareOfferItem {
+    const targetAnnual = estimatedAnnualWan || 22;
+    const isSoe = /央企|国企|国有|科研院所|银行/.test(d.profile.ownership || '');
+    const months = isSoe ? 14 : 15;
+    const monthlyK = Math.max(6, Math.round(((targetAnnual * 10) / months) * 2) / 2);
+    const city = coveredCities[0] || d.profile.hq_city || '上海';
+    const topBench = d.benchmarks[0];
+    const deg =
+      topBench?.degree === '本科' || topBench?.degree === '硕士' || topBench?.degree === '博士'
+        ? topBench.degree
+        : '硕士';
+    return {
+      id: `emp_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
+      company_name: d.profile.name,
+      role: topBench?.role || d.seed_positions[0]?.role || '校招参考岗',
+      city,
+      degree: deg,
+      ownership: d.profile.ownership || (isSoe ? '央国企' : '民企'),
+      monthly_k: monthlyK,
+      months,
+      extra_bonus_wan: 0,
+      monthly_allowance_yuan: isSoe ? 1000 : 0,
+      housing_rate_pct: 12,
+      housing_base_ratio: 1,
+      welfare_monthly_yuan: isSoe ? 1200 : 0,
+      sign_on_wan: 0,
+      stock_total_wan: 0,
+      stock_years: 4,
+      stock_discount_pct: 70,
+      weekly_hours: isSoe ? 42 : 52,
+      monthly_living_yuan: suggestCityLiving(city),
+      separate_bonus_tax: true,
+      monthly_tax_deduction_yuan: 0,
+      score_wlb: isSoe ? 5 : 3,
+      score_growth: isSoe ? 3 : 4,
+      score_stability: isSoe ? 5 : 3,
+      score_city: 4,
+      note: headlinePayText ? `源自公开校招行情参考：${headlinePayText}` : '',
+    };
+  }
+
+  const visibleTabs: Array<{ id: InnerTab; label: string; count?: number }> = data
+    ? [
+        ...(data.seed_positions.length > 0
+          ? [{ id: 'positions' as const, label: '往届岗薪', count: data.seed_positions.length }]
+          : []),
+        ...(data.benchmarks.length + data.group_units.length > 0
+          ? [
+              {
+                id: 'benchmarks' as const,
+                label: '行情 & 集团',
+                count: data.benchmarks.length + data.group_units.length,
+              },
+            ]
+          : []),
+        ...(data.open_jobs_2027.length > 0
+          ? [{ id: 'jobs2027' as const, label: '2027 在招', count: data.open_jobs_2027.length }]
+          : []),
+        ...(data.by_base.length > 0
+          ? [{ id: 'bases' as const, label: 'Base 矩阵', count: data.by_base.length }]
+          : []),
+        ...(data.real_offers.length > 0
+          ? [{ id: 'offers' as const, label: '真实 Offer', count: data.real_offers.length }]
+          : []),
+      ]
+    : [];
 
   return (
     <div
@@ -160,7 +282,28 @@ export function EmployerDrawer({
               )}
             </div>
           </div>
-          <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexShrink: 0 }}>
+          <div className="drawer-header-actions">
+            {data && onAddToCompare && estimatedAnnualWan != null && (
+              <button
+                type="button"
+                className={`btn btn-sm ${addedCompare ? 'track-active' : ''}`}
+                onClick={async () => {
+                  await onAddToCompare(buildCompareItemFromEmployer(data));
+                  setAddedCompare(true);
+                }}
+                title="按参考年薪带入 Offer 横向对比器"
+              >
+                {addedCompare ? (
+                  <>
+                    <Check size={13} /> 已入对比
+                  </>
+                ) : (
+                  <>
+                    <Scale size={13} /> 对比 Offer
+                  </>
+                )}
+              </button>
+            )}
             {data && (
               <button
                 type="button"
@@ -175,7 +318,7 @@ export function EmployerDrawer({
                     apply_url: data.profile.official_site,
                     stage: 'wishlist',
                     priority: 'target',
-                    position: data.seed_positions[0]?.category || '校招意向岗位',
+                    position: data.seed_positions[0]?.category || data.benchmarks[0]?.role || '校招意向岗位',
                   });
                   setAddedEmployer(true);
                 }}
@@ -220,10 +363,20 @@ export function EmployerDrawer({
                       marginBottom: 4,
                       display: 'flex',
                       alignItems: 'center',
-                      gap: 5,
+                      justifyContent: 'space-between',
+                      gap: 8,
+                      flexWrap: 'wrap',
                     }}
                   >
-                    <Sparkles size={13} color="var(--accent)" /> 校招定级与求职要点
+                    <span style={{ display: 'inline-flex', alignItems: 'center', gap: 5 }}>
+                      <Sparkles size={13} color="var(--accent)" /> 校招定级与求职要点
+                    </span>
+                    {data.profile.enrichment_source && (
+                      <span className="enr-source-pill">
+                        {data.profile.enrichment_source}
+                        {data.profile.enrichment_year ? ` · ${data.profile.enrichment_year}核验` : ''}
+                      </span>
+                    )}
                   </div>
                   <div style={{ fontSize: 13.5, color: 'var(--ink)' }}>
                     {data.profile.campus_note}
@@ -231,36 +384,135 @@ export function EmployerDrawer({
                 </div>
               )}
 
-              {/* Summary strip */}
-              <div
-                style={{
-                  display: 'grid',
-                  gridTemplateColumns: 'repeat(3, minmax(0, 1fr))',
-                  gap: 10,
-                }}
-              >
-                <div className="kpi-card" style={{ padding: '12px 14px' }}>
+              {(data.profile.pay_structure || (data.profile.benefits?.length ?? 0) > 0) && (
+                <div className="enr-card">
+                  <div className="enr-card-head">
+                    <span className="enr-card-title">公开薪酬结构与福利政策</span>
+                    {data.profile.enrichment_source && (
+                      <span className="enr-source-pill">
+                        {data.profile.enrichment_source}
+                        {data.profile.enrichment_year ? ` · ${data.profile.enrichment_year}` : ''}
+                      </span>
+                    )}
+                  </div>
+                  {data.profile.pay_structure && (
+                    <div className="enr-meta-line">
+                      <span>薪酬构成：</span>
+                      <strong>{data.profile.pay_structure}</strong>
+                    </div>
+                  )}
+                  {(data.profile.benefits?.length ?? 0) > 0 && (
+                    <div className="enr-perks">
+                      {data.profile.benefits!.map((b) => (
+                        <span key={b} className="enr-perk-chip is-soft">
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {data.profile.inherited_from && (
+                <div className="enr-inherit-banner">
+                  当前分支机构暂未单独披露校招薪资，下方已自动关联总行/集团「{data.profile.inherited_from}」公开校招行情供参考。
+                </div>
+              )}
+
+              {data.peer_reference &&
+                data.seed_positions.length === 0 &&
+                data.real_offers.length === 0 &&
+                data.benchmarks.length === 0 && (
+                  <div className="enr-peer-card">
+                    <div className="enr-card-head">
+                      <span className="enr-card-title">{data.peer_reference.scope_label}</span>
+                      <span className="enr-source-pill">暂无直采样本 · 同类参照</span>
+                    </div>
+                    <div className="enr-peer-dual">
+                      {data.peer_reference.ug_stats && (
+                        <div className="enr-peer-box">
+                          <span>本科参考（P25 – 中位 – P75）</span>
+                          <strong className="num">
+                            {data.peer_reference.ug_stats.p25} –{' '}
+                            <em>{data.peer_reference.ug_stats.median}</em> –{' '}
+                            {data.peer_reference.ug_stats.p75} 万/年
+                          </strong>
+                        </div>
+                      )}
+                      {data.peer_reference.ms_stats && (
+                        <div className="enr-peer-box">
+                          <span>硕士参考（P25 – 中位 – P75）</span>
+                          <strong className="num">
+                            {data.peer_reference.ms_stats.p25} –{' '}
+                            <em>{data.peer_reference.ms_stats.median}</em> –{' '}
+                            {data.peer_reference.ms_stats.p75} 万/年
+                          </strong>
+                        </div>
+                      )}
+                    </div>
+                    <p className="enr-disclaimer" style={{ marginTop: 6 }}>
+                      该单位官网未公开具体薪资数字，以上基于同地区同类性质企业实证样本聚合，仅作定薪参照。
+                    </p>
+                  </div>
+                )}
+
+              {/* Adaptive Summary strip — zero empty 0 clutter */}
+              <div className="drawer-kpi-grid">
+                <button
+                  type="button"
+                  className={`kpi-card drawer-kpi-btn ${data.summary.open_jobs_2027_count > 0 ? 'is-clickable' : ''}`}
+                  onClick={() => {
+                    if (data.summary.open_jobs_2027_count > 0) setTab('jobs2027');
+                  }}
+                >
                   <div className="kpi-label">2027 在招岗位</div>
                   <div
                     className="kpi-value"
                     style={{
                       fontSize: 22,
-                      color: data.summary.open_jobs_2027_count > 0 ? 'var(--accent)' : undefined,
+                      color: data.summary.open_jobs_2027_count > 0 ? 'var(--accent)' : 'var(--ink-muted)',
                     }}
                   >
                     {data.summary.open_jobs_2027_count}
                   </div>
-                </div>
-                <div className="kpi-card" style={{ padding: '12px 14px' }}>
-                  <div className="kpi-label">重点校招岗位线</div>
-                  <div className="kpi-value" style={{ fontSize: 22 }}>
-                    {data.summary.seed_track_count}
+                </button>
+
+                {data.summary.seed_track_count > 0 ? (
+                  <button
+                    type="button"
+                    className="kpi-card drawer-kpi-btn is-clickable"
+                    onClick={() => setTab('positions')}
+                  >
+                    <div className="kpi-label">重点校招岗位线</div>
+                    <div className="kpi-value" style={{ fontSize: 22 }}>
+                      {data.summary.seed_track_count}
+                    </div>
+                  </button>
+                ) : headlinePayText ? (
+                  <button
+                    type="button"
+                    className="kpi-card drawer-kpi-btn is-clickable"
+                    onClick={() => setTab(data.benchmarks.length > 0 ? 'benchmarks' : 'offers')}
+                  >
+                    <div className="kpi-label">校招参考年薪</div>
+                    <div className="kpi-value num" style={{ fontSize: 20, color: 'var(--pay)' }}>
+                      {headlinePayText}
+                      {headlinePayText.endsWith('万') && <small className="jcard-pay-unit">/年</small>}
+                    </div>
+                  </button>
+                ) : (
+                  <div className="kpi-card" style={{ padding: '12px 14px' }}>
+                    <div className="kpi-label">企业性质</div>
+                    <div className="kpi-value" style={{ fontSize: 18 }}>
+                      {data.profile.ownership || '校招企业'}
+                    </div>
                   </div>
-                </div>
+                )}
+
                 <div className="kpi-card" style={{ padding: '12px 14px' }}>
                   <div className="kpi-label">覆盖城市 Base</div>
-                  <div className="kpi-value" style={{ fontSize: 22 }}>
-                    {data.summary.base_count}
+                  <div className="kpi-value" style={{ fontSize: coveredCities.length > 0 ? 17 : 20, lineHeight: 1.3 }}>
+                    {coveredCities.length > 0 ? coveredCities.slice(0, 3).join(' · ') : '全国'}
                   </div>
                 </div>
               </div>
@@ -286,44 +538,29 @@ export function EmployerDrawer({
                 </div>
               )}
 
-              {/* Inner tabs */}
-              <div className="segmented" style={{ alignSelf: 'flex-start', flexWrap: 'wrap' }}>
-                <button
-                  type="button"
-                  className={tab === 'positions' ? 'active' : ''}
-                  onClick={() => setTab('positions')}
-                >
-                  <Briefcase size={13} /> 往届岗薪 ({data.seed_positions.length})
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'jobs2027' ? 'active' : ''}
-                  onClick={() => setTab('jobs2027')}
-                >
-                  <Clock size={13} /> 2027 在招 ({data.open_jobs_2027.length})
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'bases' ? 'active' : ''}
-                  onClick={() => setTab('bases')}
-                >
-                  <MapPin size={13} /> Base 矩阵 ({data.by_base.length})
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'offers' ? 'active' : ''}
-                  onClick={() => setTab('offers')}
-                >
-                  <Layers size={13} /> 真实 Offer
-                </button>
-                <button
-                  type="button"
-                  className={tab === 'benchmarks' ? 'active' : ''}
-                  onClick={() => setTab('benchmarks')}
-                >
-                  <Building2 size={13} /> 行情 &amp; 集团 ({data.benchmarks.length + data.group_units.length})
-                </button>
-              </div>
+              {/* Inner tabs — auto-hide empty (0) tabs for zero clutter */}
+              {visibleTabs.length > 0 && (
+                <div className="segmented drawer-tabs-strip">
+                  {visibleTabs.map((t) => (
+                    <button
+                      key={t.id}
+                      type="button"
+                      className={tab === t.id ? 'active' : ''}
+                      onClick={() => setTab(t.id)}
+                    >
+                      {t.id === 'positions' && <Briefcase size={13} />}
+                      {t.id === 'jobs2027' && <Clock size={13} />}
+                      {t.id === 'bases' && <MapPin size={13} />}
+                      {t.id === 'offers' && <Layers size={13} />}
+                      {t.id === 'benchmarks' && <Building2 size={13} />}
+                      <span>
+                        {t.label}
+                        {t.id !== 'offers' && t.count != null ? ` (${t.count})` : ''}
+                      </span>
+                    </button>
+                  ))}
+                </div>
+              )}
 
               {/* Tab 1: Seeded positions */}
               {tab === 'positions' && (
@@ -420,14 +657,44 @@ export function EmployerDrawer({
                               截止：{j.deadline_date || j.deadline_text || '招满即止'}
                             </span>
                           </div>
-                          <div style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6 }}>
-                            {j.positions || '详见官方公告'}
-                          </div>
-                          {j.majors && (
-                            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginBottom: 8 }}>
-                              专业要求：{j.majors}
-                            </div>
-                          )}
+                          {(() => {
+                            const isLong =
+                              (j.positions?.length || 0) > 72 || (j.majors?.length || 0) > 58;
+                            const isExp = Boolean(expandedJobKeys[j.unique_key]);
+                            return (
+                              <>
+                                <div
+                                  className={!isExp && isLong ? 'ed-job-clamp-2' : undefined}
+                                  style={{ fontSize: 13.5, fontWeight: 600, marginBottom: 6, lineHeight: 1.5 }}
+                                >
+                                  {j.positions || '详见官方公告'}
+                                </div>
+                                {j.majors && (
+                                  <div
+                                    className={!isExp && isLong ? 'ed-job-clamp-1' : undefined}
+                                    style={{ fontSize: 12.5, color: 'var(--ink-secondary)', marginBottom: 6, lineHeight: 1.5 }}
+                                  >
+                                    专业要求：{j.majors}
+                                  </div>
+                                )}
+                                {isLong && (
+                                  <button
+                                    type="button"
+                                    className="link-btn"
+                                    style={{ fontSize: 12, color: 'var(--accent)', marginBottom: 8, fontWeight: 600 }}
+                                    onClick={() =>
+                                      setExpandedJobKeys((prev) => ({
+                                        ...prev,
+                                        [j.unique_key]: !prev[j.unique_key],
+                                      }))
+                                    }
+                                  >
+                                    {isExp ? '收起岗位详情 ▴' : '展开全部岗位与专业要求 ▾'}
+                                  </button>
+                                )}
+                              </>
+                            );
+                          })()}
                           <div
                             style={{
                               display: 'flex',
@@ -607,38 +874,62 @@ export function EmployerDrawer({
               {tab === 'benchmarks' && (
                 <div style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
                   {data.benchmarks.length > 0 && (
-                    <div className="table-wrap">
-                      <table className="data-table">
-                        <thead>
-                          <tr>
-                            <th>专业方向 / 岗位</th>
-                            <th>学历</th>
-                            <th>参考城市</th>
-                            <th>公开年薪区间</th>
-                            <th>来源说明</th>
-                          </tr>
-                        </thead>
-                        <tbody>
-                          {data.benchmarks.map((b) => (
-                            <tr key={b.id}>
-                              <td>
-                                <strong>{b.role}</strong>
-                                <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
-                                  {b.major_group}
-                                  {b.sub_majors.length ? ` · ${b.sub_majors.slice(0, 3).join(' / ')}` : ''}
-                                </div>
-                              </td>
-                              <td>{b.degree}</td>
-                              <td style={{ fontSize: 12.5 }}>{b.cities.slice(0, 4).join('、') || '全国'}</td>
-                              <td className="pay-cell">{b.pay_range}</td>
-                              <td style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
-                                {b.year}届 · {b.source_label.slice(0, 26)}
-                              </td>
+                    <>
+                      <div className="table-wrap bench-desktop-table">
+                        <table className="data-table">
+                          <thead>
+                            <tr>
+                              <th>专业方向 / 岗位</th>
+                              <th>学历</th>
+                              <th>参考城市</th>
+                              <th>公开年薪区间</th>
+                              <th>来源说明</th>
                             </tr>
-                          ))}
-                        </tbody>
-                      </table>
-                    </div>
+                          </thead>
+                          <tbody>
+                            {data.benchmarks.map((b) => (
+                              <tr key={b.id}>
+                                <td>
+                                  <strong>{b.role}</strong>
+                                  <div style={{ fontSize: 11.5, color: 'var(--ink-muted)' }}>
+                                    {b.major_group}
+                                    {b.sub_majors.length ? ` · ${b.sub_majors.slice(0, 3).join(' / ')}` : ''}
+                                  </div>
+                                </td>
+                                <td>{b.degree}</td>
+                                <td style={{ fontSize: 12.5 }}>{b.cities.slice(0, 4).join('、') || '全国'}</td>
+                                <td className="pay-cell">{b.pay_range}</td>
+                                <td style={{ fontSize: 12, color: 'var(--ink-secondary)' }}>
+                                  {b.year}届 · {b.source_label.slice(0, 26)}
+                                </td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
+                      </div>
+
+                      <div className="bench-mobile-cards">
+                        {data.benchmarks.map((b) => (
+                          <div key={`mb_${b.id}`} className="bench-mobile-card">
+                            <div className="bench-mobile-head">
+                              <strong className="bench-mobile-role">{b.role}</strong>
+                              <span className="bench-mobile-pay num">{b.pay_range}</span>
+                            </div>
+                            <div className="bench-mobile-meta">
+                              <span className="badge badge-accent">{b.degree}</span>
+                              <span className="badge badge-neutral">{b.major_group}</span>
+                              <span className="badge badge-neutral">
+                                {b.cities.slice(0, 3).join('、') || '全国'}
+                              </span>
+                            </div>
+                            <div className="bench-mobile-source">
+                              {b.year}届 · {b.source_label}
+                              {b.note ? ` · ${b.note}` : ''}
+                            </div>
+                          </div>
+                        ))}
+                      </div>
+                    </>
                   )}
 
                   {data.profile.siblings.length > 0 && (

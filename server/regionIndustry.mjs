@@ -9,9 +9,12 @@ import {
   expandRegionTerms,
   fmtPayRange,
   getParentInfo,
+  getRegionDrilldownCities,
   isSoeOwnership,
+  NATIONWIDE_PROVINCE_GROUPS,
   normalizeCompanyName,
   normalizeOwnershipLabel,
+  normalizeRegionShortName,
   parsePayBounds,
   seedEmployerByNorm,
   taxonomy,
@@ -39,12 +42,29 @@ const HOT_REGIONS = [
   { id: '川渝', label: '川渝', type: 'cluster' },
 ];
 
+const ALL_INDUSTRY = {
+  id: 'all',
+  label: '全部重点产业',
+  primary_major: '全专业大类',
+  major_groups: [],
+};
+
+const ALL_PROVINCE_BUCKETS = [
+  { name: '能源电力与电网', re: /电网|电力|能源|石油|石化|煤炭|核电|光伏|风电|水利|燃气|水电|储能/ },
+  { name: '芯片电子与科技互联', re: /芯片|半导体|微电子|软件|互联网|科技|AI|算法|通信|移动|联通|电信|信息|数字|数据|电子/ },
+  { name: '汽车装备与智能制造', re: /汽车|新能源|车|机械|重工|装备|制造|机器人|自动化|家电|轨道|中车|船舶|造船|工程机械/ },
+  { name: '国防军工与航空航天', re: /航天|航空|兵器|军工|电科|中电|研究所|设计院|研究院|核工业|航发|飞机制造/ },
+  { name: '金融银行与投研机构', re: /银行|证券|保险|基金|金融|信托|农信|农商|产融|投资|资产/ },
+  { name: '医药医疗与化工材料', re: /医药|药业|生物|医疗|医院|化工|化学|材料|钢铁|有色|铜业|铝业|锂|矿业|水泥/ },
+];
+
 const industryById = new Map(taxonomy.industries.map((ind) => [ind.id, ind]));
 const industryByLabel = new Map(taxonomy.industries.map((ind) => [ind.label, ind]));
 
 export function resolveIndustry(input) {
   const s = String(input || '').trim();
   if (!s) return taxonomy.industries[0];
+  if (s === 'all' || s === '全部' || s === '全部重点产业') return ALL_INDUSTRY;
   if (industryById.has(s)) return industryById.get(s);
   if (industryByLabel.has(s)) return industryByLabel.get(s);
   const lower = s.toLowerCase();
@@ -57,6 +77,7 @@ export function resolveIndustry(input) {
 }
 
 function textMatchesIndustry(text, ind, majorGroup = '', masterIndustry = '') {
+  if (ind.id === 'all') return true;
   const combined = `${text || ''} ${masterIndustry || ''}`;
   const lower = combined.toLowerCase();
   if ((ind.exclude_keywords || []).some((kw) => lower.includes(kw.toLowerCase()))) {
@@ -98,7 +119,18 @@ export function getRegionIndustryCatalog() {
 
   return {
     regions: HOT_REGIONS,
-    industries,
+    province_groups: NATIONWIDE_PROVINCE_GROUPS,
+    industries: [
+      {
+        id: 'all',
+        label: '全部重点产业',
+        primary_major: '全专业大类',
+        major_groups: [],
+        chain_segment_count: ALL_PROVINCE_BUCKETS.length,
+        benchmark_count: webBenchmarks.length,
+      },
+      ...industries,
+    ],
     city_to_cluster: taxonomy.city_to_cluster,
     cluster_to_cities: taxonomy.cluster_to_cities,
   };
@@ -193,8 +225,14 @@ export function queryRegionIndustrySalary({
       const matchedCity = cities.some((c) => cityMatchesRegion(c, regionTerms));
       if (!matchedCity) continue;
     }
-    const master = companyByNorm.get(normalizeCompanyName(b.company));
-    const seed = seedEmployerByNorm.get(normalizeCompanyName(b.company));
+    const master =
+      companyByNorm.get(normalizeCompanyName(b.company)) ||
+      (b.aliases || []).map((a) => companyByNorm.get(normalizeCompanyName(a))).find(Boolean) ||
+      null;
+    const seed =
+      seedEmployerByNorm.get(normalizeCompanyName(b.company)) ||
+      (b.aliases || []).map((a) => seedEmployerByNorm.get(normalizeCompanyName(a))).find(Boolean) ||
+      null;
     const matchText = `${b.company} ${b.role || ''} ${(b.sub_majors || []).join(' ')} ${seed?.industry || ''}`;
     if (!textMatchesIndustry(matchText, ind, b.major_group, master?.industry)) continue;
 
@@ -322,7 +360,7 @@ export function queryRegionIndustrySalary({
   });
 
   const parentCluster = taxonomy.city_to_cluster[regionLabel] || null;
-  const drilldownCities = taxonomy.cluster_to_cities[regionLabel] || [];
+  const drilldownCities = getRegionDrilldownCities(regionLabel);
 
   return {
     region: regionLabel,
@@ -424,15 +462,31 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       });
     }
   } else {
-    // Dynamically build chain from CHAIN_SCHEMAS + local priced employers + company_master directory matches
-    const schema = taxonomy.chain_schemas[ind.id] || [];
-    const buckets = schema.map((s) => ({
-      name: s.name,
-      keywords: s.keywords || [],
+    // Dynamically build chain from CHAIN_SCHEMAS (or provincial all-industry overview) + company_master matches
+    const isAllIndustry = ind.id === 'all';
+    const schema = isAllIndustry ? [] : taxonomy.chain_schemas[ind.id] || [];
+    const buckets = isAllIndustry
+      ? ALL_PROVINCE_BUCKETS.map((b) => ({
+          name: b.name,
+          re: b.re,
+          keywords: [],
+          seen: new Set(),
+          companies: [],
+        }))
+      : schema.map((s) => ({
+          name: s.name,
+          re: null,
+          keywords: s.keywords || [],
+          seen: new Set(),
+          companies: [],
+        }));
+    const otherBucket = {
+      name: isAllIndustry ? '本地重点央国企与代表单位' : '其他代表企业与配套单位',
+      re: null,
+      keywords: [],
       seen: new Set(),
       companies: [],
-    }));
-    const otherBucket = { name: '其他代表企业与配套单位', keywords: [], seen: new Set(), companies: [] };
+    };
 
     // Collect candidate pool: salaryData rows first, then company_master directory matches in region
     const candidates = [];
@@ -450,13 +504,26 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       }
     }
 
-    // Add directory hints matching region & industry
+    // Add directory hints matching region (prefer exact hq_city match; safely include provincial subsidiaries by name) & industry
+    const cleanRegion = normalizeRegionShortName(regionLabel);
     for (const row of companyMasterRows) {
-      if (candidates.length >= 220) break;
+      if (candidates.length >= 240) break;
       const display = row.short_name || row.canonical_name;
       const n = normalizeCompanyName(display);
       if (!n || globalSeen.has(n)) continue;
-      if (regionTerms.length && !cityMatchesRegion(row.hq_city, regionTerms)) continue;
+      if (regionTerms.length) {
+        const hasHq = Boolean(row.hq_city && row.hq_city.trim());
+        const hqMatch = hasHq && cityMatchesRegion(row.hq_city, regionTerms);
+        const nameHaystack = `${row.canonical_name || ''} ${row.short_name || ''}`;
+        const isHainanCollision = cleanRegion === '海南' && /海南州|海南藏族/.test(nameHaystack);
+        const nameMatch =
+          !hqMatch &&
+          !isHainanCollision &&
+          (hasHq
+            ? Boolean(cleanRegion && cleanRegion.length >= 2 && nameHaystack.includes(cleanRegion))
+            : cityMatchesRegion(nameHaystack, regionTerms));
+        if (!hqMatch && !nameMatch) continue;
+      }
       if (!textMatchesIndustry(`${row.canonical_name} ${row.short_name || ''}`, ind, '', row.industry)) continue;
       globalSeen.add(n);
       candidates.push({
@@ -471,7 +538,10 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       const lower = cand.text.toLowerCase();
       let placed = false;
       for (const b of buckets) {
-        if (b.keywords.some((kw) => lower.includes(kw.toLowerCase()))) {
+        const hit = b.re
+          ? b.re.test(cand.text)
+          : b.keywords.some((kw) => lower.includes(kw.toLowerCase()));
+        if (hit) {
           const cn = normalizeCompanyName(cand.name);
           if (!b.seen.has(cn) && b.companies.length < 24) {
             b.seen.add(cn);
@@ -490,7 +560,12 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       }
     }
 
-    for (const b of buckets) {
+    // Sort buckets by company count in all-industry provincial view so each province's true pillar sectors lead!
+    const orderedBuckets = isAllIndustry
+      ? [...buckets].sort((a, b) => b.companies.length - a.companies.length)
+      : buckets;
+
+    for (const b of orderedBuckets) {
       if (b.companies.length > 0) {
         categories.push({ name: b.name, count: b.companies.length, companies: b.companies });
       }
@@ -514,7 +589,7 @@ export function queryRegionIndustryChain({ region = '长三角', industry = 'sem
       preSeeded?.note ||
       `基于本地 Offer 实证、公开校招行情与 4,001 家企业主表，按「${ind.label}」细分产业链动态归类生成。点击任意企业可查看完整岗薪档案。`,
     parent_cluster: taxonomy.city_to_cluster[regionLabel] || null,
-    drilldown_cities: taxonomy.cluster_to_cities[regionLabel] || [],
+    drilldown_cities: getRegionDrilldownCities(regionLabel),
     total_companies: totalCompanies,
     priced_companies: pricedCompanies,
     categories,

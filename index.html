@@ -13,6 +13,11 @@
     />
   </head>
   <body>
+    <script>
+      if (window.location.search.indexOf('embedded=mobile') !== -1) {
+        document.documentElement.classList.add('is-mobile-sim');
+      }
+    </script>
     <div id="root"></div>
     <script type="module" src="/src/main.tsx"></script>
   </body>

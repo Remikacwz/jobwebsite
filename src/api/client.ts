@@ -63,6 +63,45 @@ export interface EmployerSuggestItem {
   track_count: number;
   offer_count: number;
   benchmark_count: number;
+  pay_range?: string;
+}
+
+export interface EnrichedEmployerItem {
+  company: string;
+  aliases: string[];
+  ownership: string;
+  industry: string;
+  hq_city: string;
+  cities: string[];
+  official_site: string;
+  logo_url?: string;
+  logo_domain?: string;
+  master_id: number | null;
+  pay_structure: string;
+  benefits: string[];
+  campus_note: string;
+  source_label: string;
+  verified_year: string;
+  pay_range: string;
+  min_wan: number | null;
+  max_wan: number | null;
+  mid_wan: number;
+  benchmark_count: number;
+  degrees: string[];
+}
+
+export interface EnrichedEmployersResponse {
+  total: number;
+  total_all: number;
+  priced_total: number;
+  page: number;
+  page_size: number;
+  total_pages: number;
+  facets: {
+    industries: FacetItem[];
+    ownerships: FacetItem[];
+  };
+  items: EnrichedEmployerItem[];
 }
 
 export interface FlagshipEmployerItem {
@@ -141,6 +180,7 @@ export interface OfferRecord {
   file_name?: string;
   snippet?: string;
   content: string;
+  extracted_perks?: string[];
 }
 
 export interface JobPayHint {
@@ -255,6 +295,11 @@ export interface EmployerDetailResponse {
     logo_domain?: string;
     source: string;
     campus_note: string;
+    pay_structure?: string;
+    benefits?: string[];
+    enrichment_source?: string;
+    enrichment_year?: string;
+    inherited_from?: string;
     siblings: string[];
     aliases: string[];
     parent_group: { id: number; name: string } | null;
@@ -305,6 +350,11 @@ export interface EmployerDetailResponse {
     note: string;
     source_url: string;
   }>;
+  peer_reference?: {
+    scope_label: string;
+    ug_stats: PayStats | null;
+    ms_stats: PayStats | null;
+  } | null;
   real_offers: OfferRecord[];
   group_units: Array<{
     id: number;
@@ -346,6 +396,7 @@ export interface DirectoryResponse {
 
 export interface RegionIndustryCatalogResponse {
   regions: Array<{ id: string; label: string; type: 'all' | 'city' | 'cluster' }>;
+  province_groups?: Array<{ group: string; provinces: string[] }>;
   industries: Array<{
     id: string;
     label: string;
@@ -459,6 +510,22 @@ export interface OfferSearchResponse {
 export interface OfferDetailResponse {
   offer: OfferRecord;
   similar: OfferRecord[];
+  employer_reference?: {
+    matched_name: string;
+    official_site: string;
+    pay_structure: string;
+    benefits: string[];
+    campus_note: string;
+    ug_range: string;
+    ms_range: string;
+    phd_range: string;
+    source_label: string;
+    verified_year: string;
+  } | null;
+  peer_reference?: {
+    scope_label: string;
+    stats: PayStats;
+  } | null;
 }
 
 export type ApplicationStage =
@@ -543,12 +610,14 @@ export interface CompareOfferItem {
   weekly_hours: number; // 实际每周工时, e.g. 42 (965), 50 (995), 58 (大小周), 66 (996)
   monthly_living_yuan: number; // 该城市估算租房+生活开支 (元/月)
   separate_bonus_tax?: boolean; // 年终奖单独计税优惠（默认 true）
-  housing_rent_deduction?: boolean; // 租房专项附加扣除（默认 true，一二线1500/月）
+  housing_rent_deduction?: boolean; // 旧版兼容字段（已由个人自定义 monthly_tax_deduction_yuan 取代）
+  monthly_tax_deduction_yuan?: number; // 个人自定义个税专项附加扣除（元/月，如租房/房贷/赡养等，无则填 0）
   score_wlb: number; // 1-5
   score_growth: number; // 1-5
   score_stability: number; // 1-5
   score_city: number; // 1-5
   note: string;
+  active?: boolean; // 是否勾选参与当前 2–4 个 Offer 横向 PK（未设置时默认前 4 个参与）
 }
 
 export type ComparePreset = 'balanced' | 'money' | 'wlb' | 'growth';
@@ -641,6 +710,16 @@ export const api = {
     page?: number;
     page_size?: number;
   }) => fetchJson<DirectoryResponse>(`/api/employers/directory${buildQuery(params)}`),
+  enrichedEmployers: (params: {
+    q?: string;
+    industry?: string;
+    ownership?: string;
+    city?: string;
+    only_priced?: boolean;
+    sort?: string;
+    page?: number;
+    page_size?: number;
+  }) => fetchJson<EnrichedEmployersResponse>(`/api/employers/enriched${buildQuery(params)}`),
   regionIndustryCatalog: () =>
     fetchJson<RegionIndustryCatalogResponse>('/api/region-industry/catalog'),
   regionIndustrySalary: (params: {

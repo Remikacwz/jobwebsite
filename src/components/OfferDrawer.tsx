@@ -1,5 +1,15 @@
 import { useEffect, useState } from 'react';
-import { AlertCircle, Building2, Calendar, GraduationCap, MapPin, ShieldCheck, X } from 'lucide-react';
+import {
+  AlertCircle,
+  Building2,
+  Calendar,
+  ExternalLink,
+  GraduationCap,
+  MapPin,
+  ShieldCheck,
+  Sparkles,
+  X,
+} from 'lucide-react';
 import { api, type OfferDetailResponse } from '../api/client';
 import { OwnershipBadge, TierBadge } from './Badge';
 
@@ -28,12 +38,18 @@ export function OfferDrawer({
   }, [chunkId]);
 
   useEffect(() => {
+    if (chunkId == null) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     const onKey = (e: KeyboardEvent) => {
       if (e.key === 'Escape') onClose();
     };
     window.addEventListener('keydown', onKey);
-    return () => window.removeEventListener('keydown', onKey);
-  }, [onClose]);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [chunkId, onClose]);
 
   if (chunkId == null) return null;
 
@@ -120,17 +136,7 @@ export function OfferDrawer({
                   )}
                 </div>
 
-                <div
-                  style={{
-                    marginTop: 14,
-                    paddingTop: 12,
-                    borderTop: '1px solid rgba(168, 90, 16, 0.16)',
-                    display: 'grid',
-                    gridTemplateColumns: 'repeat(4, minmax(0, 1fr))',
-                    gap: 10,
-                    fontSize: 12.5,
-                  }}
-                >
+                <div className="offer-breakdown-grid">
                   <div>
                     <span style={{ color: 'var(--ink-muted)', display: 'block', fontSize: 11 }}>月薪 / 薪数</span>
                     <strong className="num">
@@ -166,8 +172,13 @@ export function OfferDrawer({
                   </div>
                 </div>
 
-                {(offer.caliber || offer.flags.length > 0) && (
+                {(offer.caliber || offer.flags.length > 0 || (offer.extracted_perks?.length ?? 0) > 0) && (
                   <div style={{ marginTop: 10, display: 'flex', gap: 6, flexWrap: 'wrap', alignItems: 'center' }}>
+                    {offer.extracted_perks?.map((pk) => (
+                      <span key={pk} className="enr-perk-chip">
+                        {pk}
+                      </span>
+                    ))}
                     {offer.caliber && <span className="badge badge-neutral">口径：{offer.caliber}</span>}
                     {offer.flags.map((f) => (
                       <span key={f} className="badge badge-warn">
@@ -177,6 +188,112 @@ export function OfferDrawer({
                   </div>
                 )}
               </div>
+
+              {/* Employer official/public compensation structure & benefits supplement */}
+              {data?.employer_reference && (
+                <div className="enr-card">
+                  <div className="enr-card-head">
+                    <span className="enr-card-title">
+                      <Sparkles size={13} color="var(--accent)" />
+                      企业公开校招结构与福利补位 · {data.employer_reference.matched_name}
+                    </span>
+                    <span className="enr-source-pill">
+                      {data.employer_reference.source_label} · {data.employer_reference.verified_year}
+                    </span>
+                  </div>
+
+                  {(data.employer_reference.ug_range ||
+                    data.employer_reference.ms_range ||
+                    data.employer_reference.phd_range) && (
+                    <div className="enr-range-row">
+                      {data.employer_reference.ug_range && (
+                        <div className="enr-range-cell">
+                          <span>本科参考</span>
+                          <strong className="num">{data.employer_reference.ug_range}</strong>
+                        </div>
+                      )}
+                      {data.employer_reference.ms_range && (
+                        <div className="enr-range-cell">
+                          <span>硕士参考</span>
+                          <strong className="num">{data.employer_reference.ms_range}</strong>
+                        </div>
+                      )}
+                      {data.employer_reference.phd_range && (
+                        <div className="enr-range-cell">
+                          <span>博士参考</span>
+                          <strong className="num">{data.employer_reference.phd_range}</strong>
+                        </div>
+                      )}
+                    </div>
+                  )}
+
+                  {data.employer_reference.pay_structure && (
+                    <div className="enr-meta-line">
+                      <span>薪酬构成：</span>
+                      <strong>{data.employer_reference.pay_structure}</strong>
+                    </div>
+                  )}
+
+                  {data.employer_reference.benefits.length > 0 && (
+                    <div className="enr-perks">
+                      {data.employer_reference.benefits.map((b) => (
+                        <span key={b} className="enr-perk-chip is-soft">
+                          {b}
+                        </span>
+                      ))}
+                    </div>
+                  )}
+
+                  {data.employer_reference.campus_note && (
+                    <p className="enr-note">{data.employer_reference.campus_note}</p>
+                  )}
+
+                  {data.employer_reference.official_site && (
+                    <div className="enr-foot">
+                      <span className="enr-disclaimer">
+                        以上为公开校招口径补充，原始个人 Offer 保持真实不做改写
+                      </span>
+                      <a
+                        href={
+                          data.employer_reference.official_site.startsWith('http')
+                            ? data.employer_reference.official_site
+                            : `https://${data.employer_reference.official_site}`
+                        }
+                        target="_blank"
+                        rel="noreferrer"
+                        className="enr-site-link"
+                      >
+                        官方校招/官网 <ExternalLink size={11} />
+                      </a>
+                    </div>
+                  )}
+                </div>
+              )}
+
+              {/* Transparent peer reference when individual cash or breakdown is sparse */}
+              {data?.peer_reference &&
+                (offer.cash_annual_wan == null || (offer.monthly_wan == null && offer.months == null)) && (
+                  <div className="enr-peer-card">
+                    <div className="enr-card-head">
+                      <span className="enr-card-title">{data.peer_reference.scope_label}</span>
+                      <span className="enr-source-pill">同背景行情参照</span>
+                    </div>
+                    <div className="enr-peer-grid">
+                      <div>
+                        <span>25分位</span>
+                        <strong className="num">{data.peer_reference.stats.p25} 万</strong>
+                      </div>
+                      <div className="is-mid">
+                        <span>中位数</span>
+                        <strong className="num">{data.peer_reference.stats.median} 万</strong>
+                      </div>
+                      <div>
+                        <span>75分位</span>
+                        <strong className="num">{data.peer_reference.stats.p75} 万</strong>
+                      </div>
+                    </div>
+                  </div>
+                )}
 
               {/* Candidate background */}
               <div className="card card-pad">

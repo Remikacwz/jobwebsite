@@ -1,89 +1,123 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
-import { ArrowRight, ArrowUpRight, Briefcase, Calendar, Search, Sparkles } from 'lucide-react';
+import { useEffect, useMemo, useState } from 'react';
+import {
+  ArrowRight,
+  ArrowUpRight,
+  Calendar,
+  Check,
+  Flame,
+  Plus,
+  Search,
+  Sparkles,
+} from 'lucide-react';
 import {
   api,
+  type ApplicationInput,
+  type FlagshipEmployerItem,
   type Job2027Record,
   type JobsCalendarResponse,
   type OverviewResponse,
+  type TrackedApplication,
   type TrackerListResponse,
   type UserProfile,
 } from '../api/client';
 import { CompanyLogo } from '../components/CompanyMonogram';
+import { EmployerAtlasBento } from '../components/EmployerAtlasBento';
 import type { NavTab } from '../components/Header';
 import { CountUp, MagneticButton } from '../components/MotionPrimitives';
-import { OfferScrollStory } from '../components/OfferScrollStory';
-import { SpotlightCard, useScrollReveal } from '../components/SpotlightCard';
+import { OfferWorkbenchCard } from '../components/OfferWorkbenchCard';
+import { useScrollReveal } from '../components/SpotlightCard';
 import { WaterwoodGrowthBackdrop } from '../components/WaterwoodGrowthBackdrop';
 
 type TrackId = 'all' | 'tech' | 'chip' | 'soe' | 'finance';
+type DegreeKey = 'ug' | 'ms' | 'phd';
+
+interface DegreeBand {
+  p25: number;
+  median: number;
+  p75: number;
+}
 
 interface CareerTrack {
   id: TrackId;
   label: string;
+  shortLabel: string;
   majorMatch: string;
   jobsView: string;
   employers: string[];
-  fallbackP25: number;
-  fallbackMed: number;
-  fallbackP75: number;
-  note: string;
+  bands: Record<DegreeKey, DegreeBand>;
 }
+
+const DEGREE_LABEL: Record<DegreeKey, string> = {
+  ug: '本科',
+  ms: '硕士',
+  phd: '博士',
+};
 
 const TRACKS: CareerTrack[] = [
   {
     id: 'all',
     label: '全行业精选',
+    shortLabel: '全行业',
     majorMatch: '计算机',
     jobsView: '即将截止',
-    employers: ['华为', '字节跳动', '中芯国际', '国家电网', '比亚迪', '腾讯'],
-    fallbackP25: 22.0,
-    fallbackMed: 31.5,
-    fallbackP75: 44.0,
-    note: '综合互联网、芯片硬科技、央国企与头部金融校招中枢水位',
+    employers: ['华为', '字节跳动', '腾讯', '中芯国际', '比亚迪', '国家电网'],
+    bands: {
+      ug: { p25: 18.0, median: 26.8, p75: 37.5 },
+      ms: { p25: 25.0, median: 35.6, p75: 49.0 },
+      phd: { p25: 40.0, median: 54.0, p75: 76.0 },
+    },
   },
   {
     id: 'tech',
     label: 'AI 与互联网',
+    shortLabel: 'AI互联',
     majorMatch: '计算机',
     jobsView: '最新发布',
-    employers: ['字节跳动', '腾讯', '阿里巴巴', '美团', '华为', '小红书'],
-    fallbackP25: 30.0,
-    fallbackMed: 41.4,
-    fallbackP75: 57.7,
-    note: '算法、基础架构与核心研发首年税前现金年薪分位（不含签字费）',
+    employers: ['字节跳动', '腾讯', '阿里巴巴', '美团', '小红书', '米哈游'],
+    bands: {
+      ug: { p25: 24.0, median: 34.2, p75: 46.5 },
+      ms: { p25: 30.0, median: 41.4, p75: 57.7 },
+      phd: { p25: 48.0, median: 65.0, p75: 90.0 },
+    },
   },
   {
     id: 'chip',
     label: '芯片与硬科技',
+    shortLabel: '硬科技',
     majorMatch: '电子',
     jobsView: '全部岗位',
-    employers: ['华为海思', '中芯国际', '大疆', '比亚迪', '宁德时代', '长鑫存储'],
-    fallbackP25: 25.0,
-    fallbackMed: 34.5,
-    fallbackP75: 46.8,
-    note: 'IC 设计、嵌入式、硬件系统、智驾与新能源核心研发岗薪',
+    employers: ['华为海思', '中芯国际', '大疆', '比亚迪', '宁德时代', '英伟达'],
+    bands: {
+      ug: { p25: 19.5, median: 26.5, p75: 35.0 },
+      ms: { p25: 26.0, median: 34.5, p75: 46.8 },
+      phd: { p25: 42.0, median: 58.0, p75: 80.0 },
+    },
   },
   {
     id: 'soe',
     label: '央国企与电网',
+    shortLabel: '央国企',
     majorMatch: '电气',
     jobsView: '央国企',
-    employers: ['国家电网', '南方电网', '中国移动', '中电科14所', '中国航天科技', '中国船舶'],
-    fallbackP25: 16.5,
-    fallbackMed: 22.8,
-    fallbackP75: 30.5,
-    note: '电网省公司、军工科研院所、三大运营商及省属核心国企',
+    employers: ['国家电网', '南方电网', '中国移动', '中电科14所', '中国石油', '中国中车'],
+    bands: {
+      ug: { p25: 14.0, median: 18.8, p75: 25.0 },
+      ms: { p25: 17.5, median: 23.2, p75: 31.0 },
+      phd: { p25: 28.0, median: 36.5, p75: 48.0 },
+    },
   },
   {
     id: 'finance',
     label: '银行与金融',
+    shortLabel: '金融',
     majorMatch: '金融',
     jobsView: '银行金融',
-    employers: ['招商银行', '工商银行', '中国银行', '中信证券', '中金公司', '蚂蚁集团'],
-    fallbackP25: 18.0,
-    fallbackMed: 25.6,
-    fallbackP75: 36.2,
-    note: '六大行总分行、金融科技研发中心与头部券商校招口径',
+    employers: ['招商银行', '中国工商银行', '中国银行', '中信证券', '中金公司', '蚂蚁集团'],
+    bands: {
+      ug: { p25: 15.0, median: 21.0, p75: 29.5 },
+      ms: { p25: 19.0, median: 26.8, p75: 38.0 },
+      phd: { p25: 32.0, median: 44.0, p75: 60.0 },
+    },
   },
 ];
 
@@ -101,9 +135,121 @@ function formatLocalToday() {
   };
 }
 
+const FEED_VIEWS = [
+  { key: '最新发布', label: '最新发布' },
+  { key: '即将截止', label: '即将截止' },
+  { key: '央国企', label: '央国企' },
+  { key: '实习岗位', label: '实习提前批' },
+] as const;
+
+function buildHomeJobPayload(job: Job2027Record): ApplicationInput {
+  return {
+    job_unique_key: job.unique_key,
+    company_name: job.company_name,
+    matched_employer: job.pay_hint?.employer_name || job.matched_employer || '',
+    matched_master_id: job.pay_hint?.master_id ?? job.matched_master_id ?? null,
+    ownership: job.ownership,
+    position: (job.positions || '').slice(0, 120),
+    city: (job.locations || '').slice(0, 60),
+    batch: (job.batch_tags || []).join(' / ') || job.job_type,
+    cohort: job.cohort || '2027届',
+    stage: 'wishlist',
+    priority: 'target',
+    apply_url: job.apply_url,
+    source_url: job.source_url,
+    deadline_date: job.deadline_date,
+    deadline_text: job.deadline_text,
+  };
+}
+
+const ROLE_BUCKETS: Array<[RegExp, string]> = [
+  [/大模型|AI|人工智能|算法|机器学习|深度学习|NLP|视觉/, 'AI算法'],
+  [/芯片|IC|半导体|微电子|集成电路|模拟|数字前端|数字后端|验证/, '芯片IC'],
+  [/嵌入式|固件|驱动|FPGA|单片机/, '嵌入式'],
+  [/硬件|电路|射频|天线|PCB|电源|结构/, '硬件工程'],
+  [/软件|开发|后端|前端|全栈|Java|C\+\+|Python|云|架构|系统/, '软件研发'],
+  [/测试|测开|质量|品质|QA/, '质量测开'],
+  [/通信|网络|5G|信号|协议/, '通信网络'],
+  [/电气|电力|电网|自动化|控制|plc|能源|储能|电池|光伏/, '电气能源'],
+  [/机械|车辆|汽车|智能驾驶|智驾|底盘|热管理|制造|工艺/, '机械制造'],
+  [/产品|PM|交互|设计|UI|UX/, '产品设计'],
+  [/数据|分析|商业分析|BI/, '数据分析'],
+  [/金融|投研|投资|风控|银行|证券|管培|财富|精算/, '金融投研'],
+  [/医药|临床|生物|化学|材料|药学/, '医药材料'],
+  [/供应链|采购|物流|计划/, '供应链'],
+  [/研发|技术|工程/, '技术研发'],
+  [/市场|营销|销售|FAE|解决方案|售前/, '市场方案'],
+  [/运营|电商|内容/, '运营'],
+  [/管培/, '管培生'],
+  [/职能|人力|财务|法务|行政/, '职能支持'],
+];
+
+function extractCleanRoleSummary(positionsRaw: string, fallbackType: string): string {
+  const src = (positionsRaw || '').trim();
+  if (!src) return fallbackType || '多方向校招';
+
+  const matched: string[] = [];
+  for (const [re, label] of ROLE_BUCKETS) {
+    if (re.test(src) && !matched.includes(label)) {
+      matched.push(label);
+      if (matched.length >= 3) break;
+    }
+  }
+  if (matched.length > 0) {
+    return matched.join(' · ');
+  }
+
+  // Fallback: take up to 2 clean short tokens without bracketed noise
+  const cleaned = src
+    .replace(/[（(][^）)]*[）)]/g, '')
+    .split(/[、,，/；;\s]+/)
+    .map((s) => s.trim())
+    .filter((s) => s.length >= 2 && s.length <= 10);
+  if (cleaned.length > 0) {
+    return cleaned.slice(0, 2).join(' · ');
+  }
+  return src.slice(0, 14);
+}
+
+function extractCleanCities(locationsRaw: string): string {
+  if (!locationsRaw) return '';
+  const skip = new Set(['全国', '其他', '海外', '多地', '不限', '待定', '面议']);
+  const cities = locationsRaw
+    .split(/[、,，/\s]+/)
+    .map((s) => s.trim().replace(/市$/, ''))
+    .filter((s) => s && s.length <= 5 && !skip.has(s));
+  const unique = Array.from(new Set(cities));
+  if (unique.length === 0) return locationsRaw.includes('全国') ? '全国多地' : '';
+  return unique.slice(0, 2).join('/');
+}
+
+function formatUrgentSignal(job: Job2027Record): string | null {
+  if (typeof job.days_left === 'number' && job.days_left >= 0 && job.days_left <= 7) {
+    return job.days_left === 0 ? '今日截止' : `${job.days_left}天内截`;
+  }
+  return null;
+}
+
+function formatCleanPaySignal(job: Job2027Record): string | null {
+  const raw = job.pay_hint?.pay_badge || '';
+  if (raw) {
+    // Strip any prefix/suffix noise ("往届Offer中位", "公开行情", "N条Offer"), keep pure numeral
+    const clean = raw
+      .split(/[·|]/)[0]
+      .replace(/^(往届(?:Offer|硕|本)?中位|公开行情|参考行情|中位)\s*/i, '')
+      .trim();
+    if (clean) return clean;
+  }
+  if (job.pay_hint?.median_wan) {
+    return `${job.pay_hint.median_wan}万`;
+  }
+  return null;
+}
+
 export function HomePage({
   profile,
-  trackerData,
+  trackedByJobKey,
+  onTrackJob,
   onNavigate,
   onSelectEmployer,
   onOpenCommandPalette,
@@ -115,6 +261,8 @@ export function HomePage({
 }: {
   profile: UserProfile | null;
   trackerData: TrackerListResponse | null;
+  trackedByJobKey: Map<string, TrackedApplication>;
+  onTrackJob: (payload: ApplicationInput) => Promise<void>;
   onNavigate: (tab: NavTab) => void;
   onSelectEmployer: (name: string) => void;
   onOpenCommandPalette: () => void;
@@ -125,22 +273,21 @@ export function HomePage({
   onOpenProfileModal: () => void;
 }) {
   const [overview, setOverview] = useState<OverviewResponse | null>(null);
-  const [urgentJobs, setUrgentJobs] = useState<Job2027Record[]>([]);
-  const [monthCal, setMonthCal] = useState<JobsCalendarResponse | null>(null);
+  const [flagshipList, setFlagshipList] = useState<FlagshipEmployerItem[]>([]);
+  const [todayMonthCal, setTodayMonthCal] = useState<JobsCalendarResponse | null>(null);
+
+  const [feedView, setFeedView] = useState<string>('最新发布');
+  const [feedJobs, setFeedJobs] = useState<Job2027Record[]>([]);
+  const [feedLoading, setFeedLoading] = useState(false);
+  const [savingFeedKey, setSavingFeedKey] = useState<string | null>(null);
+
   const [trackId, setTrackId] = useState<TrackId>('all');
+  const [degreeKey, setDegreeKey] = useState<DegreeKey>('ms');
   const [trackPulse, setTrackPulse] = useState(0);
-  const [deckDotIdx, setDeckDotIdx] = useState(0);
-  const [activeCalIso, setActiveCalIso] = useState('');
-  const [hoveredMajorIdx, setHoveredMajorIdx] = useState<number | null>(null);
   const [apiError, setApiError] = useState('');
 
-  const deckScrollRef = useRef<HTMLDivElement>(null);
   const revealRef = useScrollReveal();
   const todayInfo = useMemo(() => formatLocalToday(), []);
-
-  useEffect(() => {
-    setActiveCalIso(todayInfo.todayIso);
-  }, [todayInfo.todayIso]);
 
   useEffect(() => {
     api
@@ -152,126 +299,160 @@ export function HomePage({
       .catch((e) => setApiError(e instanceof Error ? e.message : '数据接口连接失败'));
 
     api
-      .jobsSearch({ view: '即将截止', sort: 'urgent', page_size: 40 })
-      .then((res) => {
-        const upcoming = res.items.filter(
-          (item) => !item.deadline_date || item.deadline_date >= todayInfo.todayIso
-        );
-        const pool = upcoming.length >= 6 ? upcoming : res.items;
-        const picked = new Map<string, Job2027Record>();
-        for (const item of pool) {
-          const key = item.company_name
-            .trim()
-            .replace(/(有限责任|股份有限|有限)公司/g, '')
-            .replace(/\s+/g, '');
-          const prev = picked.get(key);
-          if (!prev) {
-            picked.set(key, item);
-          } else if (!prev.pay_hint && item.pay_hint) {
-            picked.set(key, item);
-          } else if (!prev.matched_employer && item.matched_employer) {
-            picked.set(key, item);
-          }
-        }
-        setUrgentJobs(Array.from(picked.values()).slice(0, 6));
-      })
+      .employersCatalog()
+      .then((res) => setFlagshipList(res.flagship || []))
       .catch(() => {});
 
     api
       .jobsCalendar(todayInfo.monthKey)
-      .then(setMonthCal)
+      .then(setTodayMonthCal)
       .catch(() => {});
-  }, [todayInfo.monthKey, todayInfo.todayIso]);
+  }, [todayInfo.monthKey]);
+
+  // Fetch real live 2027 jobs for Module 01: Live Recruitment Feed (curated for real logos & flagship diversity)
+  useEffect(() => {
+    let alive = true;
+    setFeedLoading(true);
+    api
+      .jobsSearch({
+        view: feedView,
+        hide_expired: true,
+        sort: feedView === '即将截止' ? 'urgent' : 'latest',
+        page: 1,
+        page_size: 24,
+      })
+      .then((res) => {
+        if (!alive) return;
+        const raw = res.items || [];
+        const scored = [...raw].sort((a, b) => {
+          const score = (j: Job2027Record) =>
+            (j.has_flagship ? 6 : 0) +
+            (j.logo_url ? 4 : 0) +
+            (j.pay_hint ? 3 : 0) +
+            (j.apply_url && /^https?:\/\//i.test(j.apply_url) ? 1 : 0);
+          return score(b) - score(a);
+        });
+        const curated: Job2027Record[] = [];
+        const seenCo = new Set<string>();
+        for (const item of scored) {
+          const key = (item.matched_employer || item.company_name).slice(0, 4);
+          if (seenCo.has(key)) continue;
+          seenCo.add(key);
+          curated.push(item);
+          if (curated.length >= 6) break;
+        }
+        setFeedJobs(curated.length ? curated : raw.slice(0, 6));
+      })
+      .catch(() => {
+        if (alive) setFeedJobs([]);
+      })
+      .finally(() => {
+        if (alive) setFeedLoading(false);
+      });
+    return () => {
+      alive = false;
+    };
+  }, [feedView]);
+
+  async function handleFeedTrackClick(job: Job2027Record) {
+    if (savingFeedKey === job.unique_key) return;
+    setSavingFeedKey(job.unique_key);
+    try {
+      await onTrackJob(buildHomeJobPayload(job));
+    } finally {
+      setSavingFeedKey(null);
+    }
+  }
+
+  const flagshipByName = useMemo(() => {
+    const m = new Map<string, FlagshipEmployerItem>();
+    for (const item of flagshipList) {
+      m.set(item.company, item);
+      for (const al of item.aliases || []) {
+        if (!m.has(al)) m.set(al, item);
+      }
+    }
+    return m;
+  }, [flagshipList]);
 
   const activeTrack = TRACKS.find((t) => t.id === trackId) || TRACKS[0];
 
   const trackSalary = useMemo(() => {
     const chart = overview?.major_salary_chart || [];
     const found = chart.find((m) => m.major_group.includes(activeTrack.majorMatch));
-    if (found && found.median) {
+    const fallback = activeTrack.bands[degreeKey];
+    if (found && degreeKey === 'ms' && found.ms_median) {
+      const med = found.ms_median;
+      const p25 = found.p25 && found.p25 < med ? found.p25 : +(med * 0.74).toFixed(1);
+      const p75 = found.p75 && found.p75 > med ? found.p75 : +(med * 1.32).toFixed(1);
+      return { majorGroup: found.major_group, p25, median: med, p75 };
+    }
+    if (found && degreeKey === 'ug' && found.ug_median) {
+      const med = found.ug_median;
       return {
         majorGroup: found.major_group,
-        p25: found.p25 || activeTrack.fallbackP25,
-        median: found.median,
-        p75: found.p75 || activeTrack.fallbackP75,
+        p25: +(med * 0.72).toFixed(1),
+        median: med,
+        p75: +(med * 1.32).toFixed(1),
       };
     }
     return {
-      majorGroup: activeTrack.majorMatch,
-      p25: activeTrack.fallbackP25,
-      median: activeTrack.fallbackMed,
-      p75: activeTrack.fallbackP75,
+      majorGroup: found?.major_group || activeTrack.majorMatch,
+      ...fallback,
     };
-  }, [overview, activeTrack]);
+  }, [overview, activeTrack, degreeKey]);
+
+  const scaleMax = degreeKey === 'phd' ? 100 : 70;
+  const degreeIndex = degreeKey === 'ug' ? 0 : degreeKey === 'ms' ? 1 : 2;
+  const todayClosingCount = todayMonthCal?.days?.[todayInfo.todayIso]?.count || 0;
 
   function handleSelectTrack(id: TrackId) {
     setTrackId(id);
     setTrackPulse((n) => n + 1);
   }
 
-  function handleMobileDeckScroll() {
-    const el = deckScrollRef.current;
-    if (!el) return;
-    const cardW = el.clientWidth * 0.85;
-    if (cardW <= 0) return;
-    const idx = Math.max(0, Math.min(2, Math.round(el.scrollLeft / cardW)));
-    setDeckDotIdx(idx);
+  function handleSelectDegree(deg: DegreeKey) {
+    if (deg === degreeKey) return;
+    setDegreeKey(deg);
+    setTrackPulse((n) => n + 1);
   }
 
-  function scrollDeckTo(idx: number) {
-    const el = deckScrollRef.current;
-    if (!el) return;
-    const target = el.children[idx] as HTMLElement | undefined;
-    if (target) {
-      el.scrollTo({ left: target.offsetLeft - 16, behavior: 'smooth' });
-      setDeckDotIdx(idx);
-    }
-  }
-
-  const miniCalDays = useMemo(() => {
-    const daysInMonth = new Date(todayInfo.year, todayInfo.monthNum, 0).getDate();
-    const list: Array<{ day: number; iso: string; isToday: boolean; count: number }> = [];
-    for (let d = 1; d <= Math.min(daysInMonth, 28); d += 1) {
-      const iso = `${todayInfo.monthKey}-${String(d).padStart(2, '0')}`;
-      list.push({
-        day: d,
-        iso,
-        isToday: d === todayInfo.todayDay,
-        count: monthCal?.days?.[iso]?.count || 0,
-      });
-    }
-    return list;
-  }, [monthCal, todayInfo]);
-
-  const selectedDayInfo = useMemo(() => {
-    const dayObj = monthCal?.days?.[activeCalIso];
-    if (dayObj && dayObj.count > 0) {
-      const names = Array.from(
-        new Set(dayObj.items.slice(0, 6).map((x) => x.company_name.trim()))
-      ).slice(0, 3);
+  const secondaryHotspot = useMemo(() => {
+    const kpis = overview?.kpis;
+    if (trackId === 'chip') {
+      const cnt = kpis?.jobs_2027_intern || 0;
       return {
-        iso: activeCalIso,
-        count: dayObj.count,
-        preview: names.join(' · '),
+        view: '实习岗位',
+        label: '实习提前批',
+        countText: cnt > 0 ? cnt.toLocaleString() : '',
+        unit: cnt > 0 ? '条' : '',
       };
     }
+    if (trackId === 'soe') {
+      const cnt = kpis?.jobs_2027_soe || 0;
+      return {
+        view: '央国企',
+        label: '央国企专场',
+        countText: cnt > 0 ? cnt.toLocaleString() : '',
+        unit: cnt > 0 ? '条' : '',
+      };
+    }
+    if (trackId === 'finance') {
+      return {
+        view: '银行金融',
+        label: '银行金融专场',
+        countText: '',
+        unit: '',
+      };
+    }
+    const latestCnt = kpis?.jobs_2027_latest || 0;
     return {
-      iso: activeCalIso || todayInfo.todayIso,
-      count: 0,
-      preview: '当日暂无集中闭网，可记录个人笔试与面试提醒',
+      view: '最新发布',
+      label: '最新发布',
+      countText: latestCnt > 0 ? latestCnt.toLocaleString() : '',
+      unit: latestCnt > 0 ? '家' : '',
     };
-  }, [monthCal, activeCalIso, todayInfo.todayIso]);
-
-  const majorChart = overview?.major_salary_chart || [];
-  const maxMedian = Math.max(50, ...majorChart.map((m) => m.p75 || m.median || 0));
-  const axisMax = Math.ceil(maxMedian / 10) * 10;
-  const hoveredMajorItem =
-    hoveredMajorIdx != null && majorChart[hoveredMajorIdx] ? majorChart[hoveredMajorIdx] : null;
-  const hoveredMedPct = hoveredMajorItem
-    ? Math.max(0, Math.min(100, ((hoveredMajorItem.median || 0) / axisMax) * 100))
-    : null;
-
-  const stageCounts = trackerData?.stage_counts;
+  }, [overview, trackId]);
 
   return (
     <div ref={revealRef}>
@@ -296,7 +477,11 @@ export function HomePage({
           ACT I · DEEP VELVET PLUM HERO × THEME 1 WATERWOOD GROWTH SCULPTURE
          ========================================================= */}
       <section className="hero-velvet">
-        <WaterwoodGrowthBackdrop pulseSeq={trackPulse} />
+        <WaterwoodGrowthBackdrop
+          trackId={trackId}
+          pulseSeq={trackPulse}
+          swipeIdx={degreeIndex}
+        />
 
         <div className="hero-velvet-inner">
           <div className="hero-velvet-head">
@@ -322,8 +507,11 @@ export function HomePage({
               </span>
             </h1>
 
-            <p className="velvet-sub hero-fade-enter">
+            <p className="velvet-sub velvet-sub-desktop hero-fade-enter">
               以统一首年税前现金口径核验往届真实 Offer，串联 2027 届在招岗位、提醒月历与 Offer 含金量对比，让每一份校招决策有据可依。
+            </p>
+            <p className="velvet-sub velvet-sub-mobile hero-fade-enter">
+              统一税前现金口径 · 2027 在招、提醒月历与 Offer 对比
             </p>
 
             <div className="hero-cta-row hero-fade-enter" style={{ animationDelay: '280ms' }}>
@@ -332,7 +520,9 @@ export function HomePage({
                 className="btn-velvet-gold"
                 onClick={() => onNavigate('jobs')}
               >
-                探索 2027 校招广场 <ArrowRight size={15} />
+                <span className="cta-label-desktop">探索 2027 校招广场</span>
+                <span className="cta-label-mobile">2027 校招广场</span>
+                <ArrowRight size={15} />
               </MagneticButton>
               <button
                 type="button"
@@ -340,13 +530,14 @@ export function HomePage({
                 onClick={onOpenCommandPalette}
               >
                 <Search size={14} color="var(--gold-bright)" />
-                <span>搜企业岗薪、往届 Offer 或工具</span>
+                <span className="cta-label-desktop">搜企业岗薪、往届 Offer 或工具</span>
+                <span className="cta-label-mobile">搜企业与岗薪</span>
                 <kbd>⌘K</kbd>
               </button>
             </div>
           </div>
 
-          {/* Interactive Track Selector: triggers golden vein surge + refreshes 3 Folio cards */}
+          {/* Interactive Track Selector: triggers Eclipse dial calibration & color morph + refreshes 3 Folio cards */}
           <div className="track-bar-wrap" role="tablist" aria-label="选择关注校招赛道">
             {TRACKS.map((t) => (
               <button
@@ -355,218 +546,214 @@ export function HomePage({
                 className={`track-pill ${trackId === t.id ? 'active' : ''}`}
                 onClick={() => handleSelectTrack(t.id)}
               >
-                {t.label}
+                <span className="track-label-desktop">{t.label}</span>
+                <span className="track-label-mobile">{t.shortLabel}</span>
               </button>
             ))}
           </div>
 
-          {/* 3-Card Open Folio Deck: 3-Col Triptych on Desktop, Swipeable Snap Deck on Mobile */}
-          <div
-            ref={deckScrollRef}
-            className="velvet-folio-deck"
-            onScroll={handleMobileDeckScroll}
-          >
-            {/* Card 1: Live Track Salary Empirical Ruler */}
-            <div key={`sal_${trackId}`} className="velvet-folio-card live-swap-fade">
-              <div className="vf-card-head">
-                <span className="vf-eyebrow">
-                  <Sparkles size={12} color="var(--gold-bright)" />
-                  {activeTrack.label} · 实证薪资标尺
-                </span>
+          {/* FRAMELESS FLOATING OBSERVATORY INSTRUMENT + REAL-LOGO BRAND ORBIT */}
+          <div className="eclipse-hud">
+            {/* 1. Transparent Floating Salary Readout & Live Degree Switcher */}
+            <div className="hud-gauge-zone">
+              <div className="hud-gauge-top">
                 <button
                   type="button"
-                  className="vf-link"
+                  className="hud-track-caption"
                   onClick={() => onOpenOffersByMajor(trackSalary.majorGroup)}
                 >
-                  看 Offer ↗
+                  <Sparkles size={12} color="var(--gold-bright)" />
+                  <span>{activeTrack.label} · 往届首年税前现金</span>
+                  <ArrowUpRight size={12} />
                 </button>
+
+                <div className="hud-degree-switch" role="tablist" aria-label="切换学历口径">
+                  {(
+                    [
+                      ['ug', '本科'],
+                      ['ms', '硕士'],
+                      ['phd', '博士'],
+                    ] as const
+                  ).map(([degKey, degLabel]) => (
+                    <button
+                      key={degKey}
+                      type="button"
+                      className={`hud-degree-btn ${degreeKey === degKey ? 'active' : ''}`}
+                      onClick={() => handleSelectDegree(degKey)}
+                    >
+                      {degLabel}
+                    </button>
+                  ))}
+                </div>
               </div>
 
-              <div className="vf-salary-hero">
-                <span>往届首年税前现金中位数</span>
-                <strong>
-                  <CountUp key={`med_${trackId}`} value={trackSalary.median} decimals={1} suffix=" 万/年" duration={600} />
-                </strong>
+              <div
+                key={`readout_${trackId}_${degreeKey}`}
+                className="hud-readout-row live-swap-fade"
+              >
+                <div className="hud-percentile hud-percentile-left num">
+                  <small>P25 分位</small>
+                  <strong>{trackSalary.p25}万</strong>
+                </div>
+
+                <div className="hud-median-core">
+                  <strong className="hud-median-num num">
+                    <CountUp
+                      key={`cnt_${trackId}_${degreeKey}`}
+                      value={trackSalary.median}
+                      decimals={1}
+                      suffix=" 万/年"
+                      duration={520}
+                    />
+                  </strong>
+                  <span className="hud-median-caption">
+                    {DEGREE_LABEL[degreeKey]}实证中位数 · 剔除签字费与股票
+                  </span>
+                </div>
+
+                <div className="hud-percentile hud-percentile-right num">
+                  <small>P75 分位</small>
+                  <strong>{trackSalary.p75}万</strong>
+                </div>
               </div>
 
-              <div className="vf-ruler">
-                <div className="vf-ruler-track">
+              {/* Luminous Precision Optical Scale Ruler */}
+              <div className="hud-optical-scale">
+                <div className="hud-scale-track">
                   <span
-                    className="vf-ruler-range bar-grow"
+                    key={`band_${trackId}_${degreeKey}`}
+                    className="hud-scale-band bar-grow"
                     style={{
-                      left: `${Math.min(72, (trackSalary.p25 / 65) * 100)}%`,
-                      width: `${Math.max(12, ((trackSalary.p75 - trackSalary.p25) / 65) * 100)}%`,
+                      left: `${Math.min(78, (trackSalary.p25 / scaleMax) * 100)}%`,
+                      width: `${Math.max(10, ((trackSalary.p75 - trackSalary.p25) / scaleMax) * 100)}%`,
                     }}
                   />
                   <span
-                    className="vf-ruler-pin"
-                    style={{ left: `${Math.min(94, (trackSalary.median / 65) * 100)}%` }}
+                    className="hud-scale-pin"
+                    style={{ left: `${Math.min(95, (trackSalary.median / scaleMax) * 100)}%` }}
                   />
                 </div>
-                <div className="vf-ruler-ticks num">
-                  <span>P25 · {trackSalary.p25}万</span>
-                  <span>P75 · {trackSalary.p75}万</span>
+                <div className="hud-scale-ticks num">
+                  <span>0</span>
+                  <span>{Math.round(scaleMax * 0.25)}万</span>
+                  <span>{Math.round(scaleMax * 0.5)}万</span>
+                  <span>{Math.round(scaleMax * 0.75)}万</span>
+                  <span>{scaleMax}万</span>
                 </div>
               </div>
-
-              <p className="vf-note">{activeTrack.note}</p>
             </div>
 
-            {/* Card 2: Live 2027 Closing Companies Ticker */}
-            <div className="velvet-folio-card">
-              <div className="vf-card-head">
-                <span className="vf-eyebrow">
-                  <Briefcase size={12} color="#d99be6" />
-                  2027 校招 · 近期闭网直达
-                </span>
-                <button
-                  type="button"
-                  className="vf-link"
-                  onClick={() => onOpenJobsView(activeTrack.jobsView)}
-                >
-                  全部 ↗
-                </button>
-              </div>
-
-              <div className="vf-urgent-list">
-                {urgentJobs.slice(0, 3).map((j) => (
-                  <button
-                    key={j.unique_key}
-                    type="button"
-                    className="vf-urgent-row"
-                    onClick={() =>
-                      j.matched_employer
-                        ? onSelectEmployer(j.matched_employer)
-                        : onOpenJobsView('即将截止')
-                    }
-                  >
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 10, minWidth: 0 }}>
-                      <CompanyLogo
-                        name={j.company_name}
-                        logoUrl={j.logo_url}
-                        logoDomain={j.logo_domain}
-                        matchedEmployer={j.matched_employer}
-                        officialSite={j.official_site}
-                        parentCompany={j.parent_company}
-                        parentOfficialSite={j.parent_official_site}
-                        applyUrl={j.apply_url}
-                        sourceUrl={j.source_url}
-                        ownership={j.ownership}
-                        size="sm"
-                        variant="velvet"
-                      />
-                      <div style={{ minWidth: 0 }}>
-                        <strong>{j.company_name}</strong>
-                        <small>
-                          {[j.locations.slice(0, 12), j.positions].filter(Boolean).join(' · ')}
-                        </small>
-                      </div>
-                    </div>
-                    <span className="vf-ddl-tag">
-                      {j.deadline_date === todayInfo.todayIso
-                        ? '今日截止'
-                        : (j.deadline_date || j.deadline_text || '').replace(/^2026-/, '')}
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-
-            {/* Card 3: Representative Employers + Personal Application Pulse */}
-            <div key={`emp_${trackId}`} className="velvet-folio-card live-swap-fade">
-              <div className="vf-card-head">
-                <span className="vf-eyebrow">
-                  <Calendar size={12} color="var(--gold-bright)" />
-                  标杆雇主 &amp; 我的投递脉搏
-                </span>
-                <button
-                  type="button"
-                  className="vf-link"
-                  onClick={onOpenTrackerCalendar}
-                >
-                  提醒月历 ↗
-                </button>
-              </div>
-
-              <div className="vf-pulse-strip">
-                <button
-                  type="button"
-                  className="vf-pulse-cell"
-                  onClick={() => onNavigate('tracker')}
-                >
-                  <span>待投递</span>
-                  <strong className="num">{stageCounts?.wishlist ?? 0}</strong>
-                </button>
-                <button
-                  type="button"
-                  className="vf-pulse-cell"
-                  onClick={() => onNavigate('tracker')}
-                >
-                  <span>笔面试</span>
-                  <strong className="num">
-                    {(stageCounts?.written ?? 0) + (stageCounts?.interview ?? 0)}
-                  </strong>
-                </button>
-                <button
-                  type="button"
-                  className="vf-pulse-cell"
-                  onClick={() => onNavigate('compare')}
-                >
-                  <span>已拿 Offer</span>
-                  <strong className="num" style={{ color: 'var(--gold-bright)' }}>
-                    {stageCounts?.offer ?? 0}
-                  </strong>
-                </button>
-              </div>
-
-              <div className="vf-emp-chips">
-                {activeTrack.employers.map((name) => (
+            {/* 2. Floating Iconic Employer Logo Orbit (Real Logos + Live Degree Salary!) */}
+            <div
+              key={`orbit_${trackId}_${degreeKey}`}
+              className="hud-brand-orbit live-swap-fade"
+            >
+              {activeTrack.employers.map((name) => {
+                const emp = flagshipByName.get(name);
+                const degRange =
+                  degreeKey === 'ug'
+                    ? emp?.ug_range
+                    : degreeKey === 'phd'
+                    ? emp?.phd_range
+                    : emp?.ms_range;
+                return (
                   <button
                     key={name}
                     type="button"
-                    className="vf-emp-chip"
+                    className="hud-brand-pill"
                     onClick={() => onSelectEmployer(name)}
+                    title={`查看 ${name} 完整岗薪与 2027 在招`}
                   >
                     <CompanyLogo
                       name={name}
-                      logoUrl={overview?.logo_map?.[name]}
-                      size="xs"
+                      logoUrl={emp?.logo_url || overview?.logo_map?.[name]}
+                      logoDomain={emp?.logo_domain}
+                      officialSite={emp?.official_site}
+                      ownership={emp?.ownership}
+                      industry={emp?.industry}
+                      size="sm"
                       variant="velvet"
                     />
-                    <span>{name}</span>
+                    <span className="hud-brand-text">
+                      <strong>{name}</strong>
+                      {degRange && <small className="num">{degRange}</small>}
+                    </span>
                   </button>
-                ))}
-              </div>
-
-              <div className="vf-profile-foot">
-                <span>
-                  {profile?.configured
-                    ? `画像：${profile.school_tier || ''} · ${profile.major_group || ''}`
-                    : '配置画像，2027 校招支持一键精准筛岗'}
-                </span>
-                <button
-                  type="button"
-                  className="cockpit-profile-btn"
-                  style={{ padding: '3px 9px', fontSize: 11 }}
-                  onClick={onOpenProfileModal}
-                >
-                  {profile?.configured ? '调整' : '设定'}
-                </button>
-              </div>
+                );
+              })}
             </div>
-          </div>
 
-          {/* Mobile-Only Swipe Pagination Dots */}
-          <div className="mobile-deck-dots" aria-label="切换卡片页码">
-            {[0, 1, 2].map((i) => (
+            {/* 3. Ultra-Sleek Bottom Status Ribbon (2027 Dual Recruitment Hotspots + Desktop Calendar) */}
+            <div className="hud-status-ribbon">
               <button
-                key={i}
                 type="button"
-                className={`mobile-deck-dot ${deckDotIdx === i ? 'active' : ''}`}
-                aria-label={`查看第 ${i + 1} 张卡片`}
-                onClick={() => scrollDeckTo(i)}
-              />
-            ))}
+                className="hud-ribbon-item"
+                onClick={() => onOpenJobsView('即将截止')}
+              >
+                <span className="hud-live-dot" />
+                <span>
+                  2027 校招 ·{' '}
+                  {todayClosingCount > 0 ? (
+                    <>
+                      今日截止 <strong className="num">{todayClosingCount}</strong> 家
+                    </>
+                  ) : overview?.kpis.jobs_2027_urgent ? (
+                    <>
+                      即将截止 <strong className="num">{overview.kpis.jobs_2027_urgent}</strong> 家
+                    </>
+                  ) : (
+                    '即将截止直达'
+                  )}
+                </span>
+                <ArrowUpRight size={12} color="var(--gold-bright)" />
+              </button>
+
+              <span className="hud-ribbon-sep" aria-hidden="true" />
+
+              <button
+                key={`hot_${trackId}`}
+                type="button"
+                className="hud-ribbon-item live-swap-fade"
+                onClick={() => onOpenJobsView(secondaryHotspot.view)}
+              >
+                <Flame size={11} color="var(--gold-bright)" />
+                <span>
+                  {secondaryHotspot.label}
+                  {secondaryHotspot.countText ? (
+                    <>
+                      {' '}
+                      <strong className="num" style={{ color: 'var(--gold-bright)' }}>
+                        {secondaryHotspot.countText}
+                      </strong>{' '}
+                      {secondaryHotspot.unit}
+                    </>
+                  ) : null}
+                </span>
+                <ArrowUpRight size={12} color="var(--gold-bright)" />
+              </button>
+
+              <span className="hud-ribbon-sep hud-ribbon-desktop-only" aria-hidden="true" />
+
+              <button
+                type="button"
+                className="hud-ribbon-item hud-ribbon-desktop-only"
+                onClick={onOpenTrackerCalendar}
+              >
+                <Calendar size={12} color="var(--gold-bright)" />
+                <span>提醒月历</span>
+                <ArrowUpRight size={12} />
+              </button>
+
+              <button
+                type="button"
+                className="hud-ribbon-profile hud-ribbon-desktop-only"
+                onClick={onOpenProfileModal}
+              >
+                {profile?.configured
+                  ? `${profile.school_tier || ''} · ${profile.major_group || ''}`
+                  : '设定求职画像'}
+              </button>
+            </div>
           </div>
         </div>
 
@@ -575,359 +762,180 @@ export function HomePage({
       </section>
 
       {/* =========================================================
-          ACT II · CRISP WHITE INTERACTIVE WORKSPACE MODULES
+          ACT II · 3-PILLAR DIRECT-ACTION BENTO WORKBENCH
+          01 Live 2027 Feed · 02 Employer Pay × Region Map · 03 Offer Ledger & PK
          ========================================================= */}
-      <div className="act-container">
-        {/* Chapter 01: Interactive 2027 Calendar & Campus Radar */}
-        <section className="act-chapter" style={{ borderTop: 0 }} data-reveal>
-          <div className="feature-split">
-            <div>
-              <div className="chapter-eyebrow">01 · CAMPUS RADAR &amp; REMINDER CALENDAR</div>
-              <h2 className="chapter-title">
-                万余条校招脉络，
-                <br />
-                收进一张提醒月历。
-              </h2>
-              <p className="chapter-copy">
-                不再在几十个表格与推送间来回切换。按即将截止、央国企、银行金融、实习提前批等 10 大视图精准筛岗，一键加入个人投递清单，并在月历中与笔面试日程同步提醒。
-              </p>
+      <div className="act-container home-bento-canvas">
+        {/* Module 01: Editorial Index List — 2027 Live Campus Recruitment */}
+        <section className="bento-section ed-feed-section" data-reveal>
+          <div className="ed-feed-header">
+            <div className="ed-feed-title-wrap">
+              <div className="chapter-eyebrow" style={{ marginBottom: 6 }}>
+                01 · 2027 CAMPUS RECRUITMENT INDEX
+              </div>
+              <h2 className="bento-title">2027 校招实时直投</h2>
+            </div>
 
-              <div className="chapter-pills">
-                {[
-                  ['即将截止', '即将截止'],
-                  ['央国企', '央国企专场'],
-                  ['银行金融', '银行与金融'],
-                  ['最新发布', '最新发布'],
-                  ['实习岗位', '实习与提前批'],
-                ].map(([viewKey, label]) => (
+            <div className="ed-feed-nav-bar">
+              <div className="ed-underline-tabs" role="tablist" aria-label="切换在招岗位视图">
+                {FEED_VIEWS.map((v) => (
                   <button
-                    key={viewKey}
+                    key={v.key}
                     type="button"
-                    className="chapter-pill"
-                    onClick={() => onOpenJobsView(viewKey)}
+                    role="tab"
+                    aria-selected={feedView === v.key}
+                    className={`ed-tab-item ${feedView === v.key ? 'active' : ''}`}
+                    onClick={() => setFeedView(v.key)}
                   >
-                    {label} ↗
+                    {v.label}
                   </button>
                 ))}
               </div>
 
-              <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-                <MagneticButton
-                  type="button"
-                  className="btn-hero-dark"
-                  style={{ height: 40, padding: '0 20px', fontSize: 13.5 }}
-                  onClick={() => onNavigate('jobs')}
-                >
-                  进入 2027 校招广场 <ArrowRight size={14} />
-                </MagneticButton>
-                <button
-                  type="button"
-                  className="btn"
-                  style={{ height: 40, borderRadius: 999, padding: '0 18px' }}
-                  onClick={onOpenTrackerCalendar}
-                >
-                  打开提醒月历
-                </button>
-              </div>
+              <button
+                type="button"
+                className="ed-all-link"
+                onClick={() => onOpenJobsView(feedView)}
+              >
+                <span>全部</span>
+                <ArrowRight size={13} />
+              </button>
             </div>
+          </div>
 
-            <SpotlightCard className="feature-visual-deck">
-              <div className="deck-floating-panel">
+          <div
+            key={feedView}
+            className={`ed-index-list live-swap-fade ${feedLoading ? 'is-loading' : ''}`}
+          >
+            {feedJobs.map((job, idx) => {
+              const tracked = trackedByJobKey.get(job.unique_key);
+              const isSaving = savingFeedKey === job.unique_key;
+              const urgentText = formatUrgentSignal(job);
+              const payText = formatCleanPaySignal(job);
+              const cleanRoles = extractCleanRoleSummary(job.positions, job.job_type);
+              const cleanCity = extractCleanCities(job.locations);
+              const employerTarget = job.matched_employer || job.company_name;
+
+              return (
                 <div
-                  style={{
-                    display: 'flex',
-                    alignItems: 'center',
-                    justifyContent: 'space-between',
-                    gap: 10,
-                    marginBottom: 12,
-                    paddingBottom: 10,
-                    borderBottom: '1px solid #f0ebf5',
-                  }}
+                  key={job.unique_key}
+                  className={`ed-index-row ${idx >= 5 ? 'is-mobile-extra' : ''}`}
                 >
-                  <div>
-                    <strong className="serif" style={{ fontSize: 17 }}>
-                      {todayInfo.year}年{todayInfo.monthNum}月 · 交互式截止月视图
-                    </strong>
-                    <div style={{ fontSize: 11, color: 'var(--ink-muted)', marginTop: 2 }}>
-                      点击或悬停任意日期，实时预览当日闭网单位
+                  <button
+                    type="button"
+                    className="ed-index-main"
+                    onClick={() => onSelectEmployer(employerTarget)}
+                    title={`查看 ${employerTarget} 岗薪档案与 2027 直投入口`}
+                  >
+                    <span className="ed-index-num num">{String(idx + 1).padStart(2, '0')}</span>
+
+                    <CompanyLogo
+                      name={job.company_name}
+                      logoUrl={job.logo_url}
+                      logoDomain={job.logo_domain}
+                      officialSite={job.official_site}
+                      ownership={job.ownership}
+                      size="sm"
+                    />
+
+                    <div className="ed-index-identity">
+                      <strong className="ed-index-company">{job.company_name}</strong>
+                      <span className="ed-index-meta">
+                        {cleanCity ? `${cleanCity} · ` : ''}
+                        {cleanRoles}
+                      </span>
                     </div>
-                  </div>
-                  <span className="badge badge-accent">导出 .ics</span>
-                </div>
-                <div className="stage-cal-grid">
-                  {['一', '二', '三', '四', '五', '六', '日'].map((w) => (
-                    <span key={w} className="stage-cal-wd">
-                      {w}
-                    </span>
-                  ))}
-                  {miniCalDays.slice(0, 21).map((c) => {
-                    const isPicked = activeCalIso === c.iso;
-                    return (
-                      <button
-                        key={c.iso}
-                        type="button"
-                        className={`stage-cal-cell stage-cal-interactive ${
-                          c.isToday ? 'is-today' : ''
-                        } ${isPicked ? 'is-picked' : ''}`}
-                        style={{ height: 38 }}
-                        onMouseEnter={() => setActiveCalIso(c.iso)}
-                        onClick={() => setActiveCalIso(c.iso)}
-                      >
-                        <span>{c.day}</span>
-                        {c.count > 0 && <span className="stage-cal-dot" />}
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
 
-              <div
-                className="deck-floating-panel"
-                style={{
-                  marginTop: 14,
-                  display: 'flex',
-                  alignItems: 'center',
-                  justifyContent: 'space-between',
-                  gap: 12,
-                  padding: '14px 17px',
-                  background:
-                    'radial-gradient(circle at 95% 10%, rgba(131,53,142,0.34) 0%, transparent 56%), #1b1022',
-                  color: '#faf8fc',
-                  borderColor: 'rgba(223,188,120,0.3)',
-                }}
-              >
-                <div key={selectedDayInfo.iso} className="live-swap-fade" style={{ minWidth: 0 }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
-                    <span className="num" style={{ fontSize: 12, fontWeight: 700, color: 'var(--gold-bright)' }}>
-                      {selectedDayInfo.iso}
-                    </span>
-                    <span
-                      style={{
-                        fontSize: 11,
-                        padding: '1px 7px',
-                        borderRadius: 999,
-                        background: 'rgba(255,255,255,0.1)',
-                        color: '#faf8fc',
-                      }}
-                    >
-                      {selectedDayInfo.count > 0
-                        ? `当日截止 ${selectedDayInfo.count} 家`
-                        : '自由安排日程'}
-                    </span>
-                  </div>
-                  <div
-                    style={{
-                      fontSize: 11.5,
-                      color: '#c9bcd1',
-                      marginTop: 4,
-                      whiteSpace: 'nowrap',
-                      overflow: 'hidden',
-                      textOverflow: 'ellipsis',
-                    }}
-                  >
-                    {selectedDayInfo.preview}
-                  </div>
-                </div>
-                <button
-                  type="button"
-                  className="cockpit-profile-btn"
-                  onClick={onOpenTrackerCalendar}
-                >
-                  打开月历
-                </button>
-              </div>
-            </SpotlightCard>
-          </div>
-        </section>
+                    <div className="ed-index-signal">
+                      {urgentText ? (
+                        <span className="ed-signal-urgent num">
+                          <i className="ed-urgent-pulse" aria-hidden="true" />
+                          {urgentText}
+                        </span>
+                      ) : payText ? (
+                        <span className="ed-signal-pay num">{payText}</span>
+                      ) : (
+                        <span className="ed-signal-muted">
+                          {job.ownership || job.cohort || '2027 校招'}
+                        </span>
+                      )}
+                      {urgentText && payText && (
+                        <span className="ed-signal-subpay num">{payText}</span>
+                      )}
+                    </div>
+                  </button>
 
-        {/* Chapter 02: Dual-Device Interactive Offer Peel Deck */}
-        <OfferScrollStory onOpenCompare={() => onNavigate('compare')} />
-
-        {/* =========================================================
-            ACT III · 14-MAJOR COMPENSATION SPECTRUM + CLOSING STAGE
-           ========================================================= */}
-        <section className="act-chapter" data-reveal>
-          <div className="act-center-head">
-            <div className="chapter-eyebrow" style={{ justifyContent: 'center' }}>
-              03 · EMPIRICAL COMPENSATION ATLAS
-            </div>
-            <h2 className="chapter-title">14 大专业首年现金年薪分布图谱</h2>
-            <p className="chapter-copy" style={{ marginBottom: 0 }}>
-              统一剔除一次性签字费与股票，水木紫光带展示 P25–P75 常见薪酬区间，哑光金标尺锁定中位数；点击直达往届 Offer 核验。
-            </p>
-          </div>
-
-          <SpotlightCard className="spectrum-glass-canvas">
-            <div
-              style={{
-                display: 'flex',
-                alignItems: 'center',
-                justifyContent: 'space-between',
-                gap: 12,
-                flexWrap: 'wrap',
-                marginBottom: 16,
-              }}
-            >
-              <span style={{ fontSize: 12.5, color: 'var(--ink-muted)' }}>
-                悬停或点击任意专业查看分位并进入往届 Offer 明细
-              </span>
-              <div style={{ display: 'flex', alignItems: 'center', gap: 14 }}>
-                {hoveredMajorItem && (
-                  <strong className="num live-swap-fade" style={{ fontSize: 12.5, color: 'var(--pay)' }}>
-                    {hoveredMajorItem.major_group} · P25 {hoveredMajorItem.p25}万 / 中位{' '}
-                    {hoveredMajorItem.median}万 / P75 {hoveredMajorItem.p75}万
-                  </strong>
-                )}
-                <button
-                  type="button"
-                  className="console-open-btn"
-                  onClick={() => onNavigate('offers')}
-                >
-                  进入完整 Offer 库 <ArrowUpRight size={13} />
-                </button>
-              </div>
-            </div>
-
-            <div className="spectrum-axis">
-              <span />
-              <span style={{ fontSize: 10.5, color: 'var(--ink-muted)', fontWeight: 600 }}>专业大类</span>
-              <div className="spectrum-axis-ticks">
-                <span>0</span>
-                <span>{Math.round(axisMax * 0.25)}万</span>
-                <span>{Math.round(axisMax * 0.5)}万</span>
-                <span>{Math.round(axisMax * 0.75)}万</span>
-                <span>{axisMax}万</span>
-              </div>
-              <span style={{ textAlign: 'right', fontSize: 10.5, color: 'var(--ink-muted)', fontWeight: 600 }}>
-                中位 (P25–P75)
-              </span>
-            </div>
-
-            <div
-              className="spectrum-rows-wrap"
-              onMouseLeave={() => setHoveredMajorIdx(null)}
-            >
-              {hoveredMedPct != null && hoveredMajorItem && (
-                <div className="spectrum-crosshair-track" aria-hidden="true">
-                  <div
-                    className="spectrum-crosshair-line"
-                    style={{ left: `${hoveredMedPct}%` }}
-                  >
-                    <span className="spectrum-crosshair-pill num">
-                      {hoveredMajorItem.median}万
-                    </span>
-                  </div>
-                </div>
-              )}
-
-              <div className={`major-bar-list ${hoveredMajorIdx != null ? 'has-focus' : ''}`}>
-                {majorChart.map((item, idx) => {
-                  const left = ((item.p25 || 0) / axisMax) * 100;
-                  const width = Math.max(
-                    3,
-                    (((item.p75 || item.median || 0) - (item.p25 || 0)) / axisMax) * 100
-                  );
-                  const medLeft = ((item.median || 0) / axisMax) * 100;
-                  const isFocused = hoveredMajorIdx === idx;
-                  return (
+                  {tracked ? (
                     <button
-                      key={item.major_group}
                       type="button"
-                      className={`major-bar-row ${isFocused ? 'is-focused' : ''}`}
-                      onClick={() => onOpenOffersByMajor(item.major_group)}
-                      onMouseEnter={() => setHoveredMajorIdx(idx)}
+                      className="ed-circle-action is-tracked"
+                      onClick={() => onNavigate('tracker')}
+                      aria-label={`${job.company_name} 已加入待投，点击查看投递台`}
+                      title="已加入待投清单，点击管理"
                     >
-                      <span className="major-bar-idx">{String(idx + 1).padStart(2, '0')}</span>
-                      <span className="major-bar-name">{item.major_group}</span>
-                      <span className="major-bar-track">
-                        <span
-                          className="major-bar-p2575 reveal-bar-fill"
-                          style={{
-                            left: `${left}%`,
-                            width: `${width}%`,
-                            transitionDelay: `${idx * 28}ms`,
-                          }}
-                        />
-                        <span className="major-bar-median" style={{ left: `${medLeft}%` }} />
-                      </span>
-                      <span className="major-bar-val">
-                        {item.median}万
-                        <small>
-                          ({item.p25}–{item.p75})
-                        </small>
-                      </span>
+                      <Check size={14} strokeWidth={2.4} />
                     </button>
-                  );
-                })}
-              </div>
-            </div>
-          </SpotlightCard>
-
-          {/* Region × Industry Ribbon (4-col PC, 2-col Tablet, Swipeable Strip on Mobile) */}
-          <div className="region-ribbon">
-            {(overview?.featured_combos || []).map((c) => (
-              <button
-                key={`${c.region}_${c.industry}`}
-                type="button"
-                className="region-ribbon-card"
-                onClick={() => onOpenRegionIndustry(c.region, c.industry, c.mode)}
-              >
-                <strong>{c.label}</strong>
-                <div className="combo-card-foot">
-                  <span
-                    className="combo-pill"
-                    style={{
-                      background: c.mode === 'chain' ? 'var(--accent-soft)' : 'var(--pay-soft)',
-                      color: c.mode === 'chain' ? 'var(--brand-ink)' : 'var(--pay)',
-                    }}
-                  >
-                    {c.mode === 'chain' ? '产业链名录' : '本硕待遇表'}
-                  </span>
-                  <ArrowUpRight size={14} color="var(--ink-muted)" />
+                  ) : (
+                    <button
+                      type="button"
+                      className="ed-circle-action"
+                      disabled={isSaving}
+                      onClick={() => handleFeedTrackClick(job)}
+                      aria-label={`一键将 ${job.company_name} 加入待投清单`}
+                      title="一键加入待投"
+                    >
+                      <Plus size={15} strokeWidth={2.2} />
+                    </button>
+                  )}
                 </div>
-              </button>
-            ))}
+              );
+            })}
+          </div>
+
+          <div className="ed-index-foot">
+            <span className="ed-foot-caption">
+              点击企业查阅本硕博岗薪与官网直投 · 右侧 <strong style={{ color: 'var(--brand-ink)' }}>+</strong> 一键入待投看板
+            </span>
+            <button
+              type="button"
+              className="ed-foot-more"
+              onClick={() => onOpenJobsView(feedView)}
+            >
+              浏览全部 {(overview?.kpis.jobs_2027_total ?? 12800).toLocaleString()}+ 岗位{' '}
+              <ArrowUpRight size={13} />
+            </button>
           </div>
         </section>
 
-        {/* Closing Velvet Plum Stage */}
-        <section className="closing-stage" data-reveal>
-          <div className="closing-nebula" aria-hidden="true" />
-          <div className="closing-flutes" aria-hidden="true" />
-          <div style={{ position: 'relative', zIndex: 2 }}>
-            <div
-              className="chapter-eyebrow"
-              style={{ color: 'var(--gold-bright)', justifyContent: 'center', marginBottom: 14 }}
-            >
-              WATER-WOOD CAREER ATLAS · 水木观畴 OFFER
-            </div>
-            <h2>每一份 Offer，都值得被认真对照。</h2>
-            <p>
-              从 2027 校招网申、重点企业岗薪档案、地区产业链全景，到你的个人投递看板、提醒月历与 Offer 横向对比器——现在就开始构建你的校招决策台。
-            </p>
-            <div className="hero-cta-row">
-              <MagneticButton
-                type="button"
-                className="btn-closing-gold"
-                onClick={() => onNavigate('jobs')}
-              >
-                浏览 2027 校招岗位 <ArrowRight size={15} />
-              </MagneticButton>
-              <button
-                type="button"
-                className="btn-closing-ghost"
-                onClick={() => onNavigate('tracker')}
-              >
-                进入我的投递工作台
-              </button>
-              <button
-                type="button"
-                className="btn-closing-ghost"
-                onClick={() => onNavigate('employers')}
-              >
-                查企查薪档案
-              </button>
-            </div>
+        {/* Module 02: Employer UG/MS/PhD Pay Spectrum × 3D Interactive China Industry Map */}
+        <EmployerAtlasBento
+          flagshipList={flagshipList}
+          logoMap={overview?.logo_map}
+          onSelectEmployer={onSelectEmployer}
+          onOpenRegionIndustry={onOpenRegionIndustry}
+          onNavigate={onNavigate}
+        />
+
+        {/* Module 03: Minimalist Ceramic Offer Calculator ⇄ Dual Offer PK */}
+        <OfferWorkbenchCard onOpenCompare={() => onNavigate('compare')} />
+
+        {/* Ultra-Clean Ceramic Pure-White Hairline Closing Signature */}
+        <section className="closing-minimal" data-reveal>
+          <div className="closing-minimal-rule" aria-hidden="true" />
+          <span className="closing-minimal-kicker">WATER-WOOD CAREER ATLAS · 水木观畴 OFFER</span>
+          <p className="closing-minimal-motto serif">每一份 Offer，都值得被认真对照。</p>
+          <div className="closing-minimal-links">
+            <button type="button" onClick={() => onNavigate('jobs')}>
+              2027 校招广场 <ArrowRight size={12} />
+            </button>
+            <i aria-hidden="true" />
+            <button type="button" onClick={() => onNavigate('employers')}>
+              查企查薪名录 <ArrowRight size={12} />
+            </button>
+            <i aria-hidden="true" />
+            <button type="button" onClick={() => onNavigate('tracker')}>
+              我的投递工作台 <ArrowRight size={12} />
+            </button>
           </div>
         </section>
       </div>

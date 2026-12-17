@@ -23,6 +23,7 @@ export function CommandPalette({
   onSelectEmployer,
   onNavigate,
   onOpenJobsView,
+  onSearchJobs,
   onOpenTrackerCalendar,
   onOpenProfileModal,
 }: {
@@ -31,6 +32,7 @@ export function CommandPalette({
   onSelectEmployer: (name: string, id?: number) => void;
   onNavigate: (tab: NavTab) => void;
   onOpenJobsView: (view: string) => void;
+  onSearchJobs?: (q: string) => void;
   onOpenTrackerCalendar: () => void;
   onOpenProfileModal: () => void;
 }) {
@@ -41,8 +43,13 @@ export function CommandPalette({
 
   useEffect(() => {
     if (!open) return;
+    const prevOverflow = document.body.style.overflow;
+    document.body.style.overflow = 'hidden';
     setActiveIdx(0);
     setTimeout(() => inputRef.current?.focus(), 20);
+    return () => {
+      document.body.style.overflow = prevOverflow;
+    };
   }, [open]);
 
   useEffect(() => {
@@ -71,11 +78,17 @@ export function CommandPalette({
       } else if (e.key === 'ArrowUp') {
         e.preventDefault();
         setActiveIdx((i) => Math.max(0, i - 1));
-      } else if (e.key === 'Enter' && items.length > 0 && query.trim()) {
+      } else if (e.key === 'Enter' && query.trim()) {
         e.preventDefault();
-        const picked = items[activeIdx] || items[0];
-        if (picked) {
-          onSelectEmployer(picked.name, picked.master_id);
+        if (items.length > 0) {
+          const picked = items[activeIdx] || items[0];
+          if (picked) {
+            onSelectEmployer(picked.name, picked.master_id);
+            setQuery('');
+            onClose();
+          }
+        } else if (onSearchJobs) {
+          onSearchJobs(query.trim());
           setQuery('');
           onClose();
         }
@@ -83,7 +96,7 @@ export function CommandPalette({
     };
     window.addEventListener('keydown', onKey);
     return () => window.removeEventListener('keydown', onKey);
-  }, [open, items, activeIdx, query, onClose, onSelectEmployer]);
+  }, [open, items, activeIdx, query, onClose, onSelectEmployer, onSearchJobs]);
 
   if (!open) return null;
 
@@ -119,14 +132,14 @@ export function CommandPalette({
       run: () => onNavigate('jobs'),
     },
     {
-      label: '查企查薪与企业档案',
-      sub: '重点校招雇主岗薪线与官网直达',
+      label: '查企查薪与核验行情库',
+      sub: '122 重点雇主 · 833 核验行情 · 4,001 档案',
       icon: Building2,
       run: () => onNavigate('employers'),
     },
     {
       label: '地区 × 行业产业链全景',
-      sub: '20 大行业本硕待遇表与产业链名录',
+      sub: '34 省 × 24 大行业本硕待遇表与产业链名录',
       icon: Database,
       run: () => onNavigate('regionIndustry'),
     },
@@ -160,7 +173,7 @@ export function CommandPalette({
           <input
             ref={inputRef}
             value={query}
-            placeholder="搜索 4,001 家企业岗薪、往届 Offer，或快速跳转任意工具…"
+            placeholder="搜索 4,001 家企业、833 家核验行情或 12,823 条 2027 岗位…"
             onChange={(e) => setQuery(e.target.value)}
           />
           {query && (
@@ -216,7 +229,10 @@ export function CommandPalette({
                     </div>
                   </div>
                   <div className="cmdk-row-right">
-                    {item.has_seed_positions && (
+                    {item.pay_range && (
+                      <span className="badge badge-pay num">{item.pay_range}</span>
+                    )}
+                    {!item.pay_range && item.has_seed_positions && (
                       <span className="badge badge-pay">重点岗薪</span>
                     )}
                     {item.offer_count > 0 && (
@@ -226,6 +242,29 @@ export function CommandPalette({
                   </div>
                 </button>
               ))}
+            </div>
+          )}
+
+          {/* Direct Cross-Search into 2027 Jobs */}
+          {query.trim() && onSearchJobs && (
+            <div className="cmdk-section" style={{ paddingTop: items.length > 0 ? 4 : 0 }}>
+              <button
+                type="button"
+                className="cmdk-search-jobs-row"
+                onClick={() => {
+                  onSearchJobs(query.trim());
+                  setQuery('');
+                  onClose();
+                }}
+              >
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8 }}>
+                  <Briefcase size={14} color="var(--accent)" />
+                  <span>
+                    在 2027 校招岗位库中全文搜索 <strong>「{query.trim()}」</strong>
+                  </span>
+                </span>
+                <ArrowRight size={13} color="var(--accent)" />
+              </button>
             </div>
           )}
 
@@ -260,7 +299,7 @@ export function CommandPalette({
             </div>
           )}
 
-          {query.trim() && items.length === 0 && (
+          {query.trim() && items.length === 0 && !onSearchJobs && (
             <div className="cmdk-empty">
               未找到“{query}”对应的企业档案，可前往「2027 校招」或「Offer 库」全文检索。
             </div>

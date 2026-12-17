@@ -1,21 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  ArrowRight,
+  ArrowUpDown,
   Bookmark,
   Briefcase,
-  Building2,
-  Calendar,
   Check,
+  ChevronDown,
   ClipboardCheck,
   Clock,
   Copy,
   ExternalLink,
-  Flame,
   GraduationCap,
   Mail,
   MapPin,
-  Plus,
   Search,
+  SlidersHorizontal,
   Sparkles,
   X,
 } from 'lucide-react';
@@ -29,8 +27,15 @@ import {
   type TrackedApplication,
   type UserProfile,
 } from '../api/client';
-import { OwnershipBadge } from '../components/Badge';
 import { CompanyLogo } from '../components/CompanyMonogram';
+import { JobDetailContent, JobDetailDrawer } from '../components/JobDetailDrawer';
+import { JobFilterSheet } from '../components/JobFilterSheet';
+import {
+  formatCompactCities,
+  formatCompactMajorLine,
+  formatHeroPayBadge,
+  parseJobRoles,
+} from '../utils/jobFormat';
 import { parseHashRoute, patchCurrentHashParams } from '../utils/urlState';
 
 const STAGE_LABEL: Record<ApplicationStage, string> = {
@@ -42,6 +47,44 @@ const STAGE_LABEL: Record<ApplicationStage, string> = {
   rejected: '流程结束',
   archived: '已暂缓',
 };
+
+const PRIMARY_VIEWS: Array<{ value: string; label: string }> = [
+  { value: '全部岗位', label: '全部' },
+  { value: '最新发布', label: '最新' },
+  { value: '即将截止', label: '即将截止' },
+  { value: '实习岗位', label: '实习' },
+];
+
+const OWNERSHIP_VIEWS: Array<{ value: string; label: string }> = [
+  { value: '', label: '全部性质' },
+  { value: '央国企', label: '央国企' },
+  { value: '民企', label: '民企' },
+  { value: '外企及合资', label: '外企' },
+  { value: '银行金融', label: '金融' },
+  { value: '事业单位及社会机构', label: '事业编' },
+  { value: '其他岗位', label: '其他' },
+];
+
+const PRIMARY_VIEW_SET = new Set(PRIMARY_VIEWS.map((v) => v.value));
+const OWNERSHIP_VIEW_SET = new Set(OWNERSHIP_VIEWS.filter((v) => v.value).map((v) => v.value));
+
+function splitInitialView(rawView: string, rawOwnership: string): { view: string; ownership: string } {
+  if (OWNERSHIP_VIEW_SET.has(rawView)) {
+    return { view: '全部岗位', ownership: rawOwnership || rawView };
+  }
+  return {
+    view: PRIMARY_VIEW_SET.has(rawView) ? rawView : '全部岗位',
+    ownership: rawOwnership || '',
+  };
+}
+
+const SORT_CYCLE: Array<{ value: string; short: string }> = [
+  { value: 'latest', short: '最新' },
+  { value: 'pay_first', short: '含薪优先' },
+  { value: 'urgent', short: '截止优先' },
+];
+
+const HOT_JOB_KEYWORDS = ['AI大模型', '芯片', '量化', '机器人', '银行', '央国企', '算法'];
 
 function isHttpUrl(str: string) {
   return /^https?:\/\//i.test(str.trim());
@@ -69,6 +112,8 @@ function buildJobPayload(job: Job2027Record, stage: ApplicationStage): Applicati
 
 export function JobsPage({
   initialView = '全部岗位',
+  initialQuery = '',
+  initialQuerySeq = 0,
   autoApplyProfileSeq = 0,
   profile,
   trackedByJobKey,
@@ -80,6 +125,8 @@ export function JobsPage({
   onSelectEmployer,
 }: {
   initialView?: string;
+  initialQuery?: string;
+  initialQuerySeq?: number;
   autoApplyProfileSeq?: number;
   profile: UserProfile | null;
   trackedByJobKey: Map<string, TrackedApplication>;
@@ -92,7 +139,14 @@ export function JobsPage({
 }) {
   const [facets, setFacets] = useState<JobsFacetsResponse | null>(null);
   const initialHashParams = parseHashRoute().params;
-  const [view, setView] = useState(() => initialHashParams.get('view') || initialView);
+  const initSplit = splitInitialView(
+    initialHashParams.get('view') || initialView,
+    initialHashParams.get('ownership') || ''
+  );
+  const [view, setView] = useState(() => initSplit.view);
+  const [ownership, setOwnership] = useState(() => initSplit.ownership);
+  const [ownMenuOpen, setOwnMenuOpen] = useState(false);
+  const ownMenuRef = useRef<HTMLDivElement>(null);
 
   const [q, setQ] = useState(() => initialHashParams.get('q') || '');
   const [city, setCity] = useState(() => initialHashParams.get('city') || '');
@@ -114,20 +168,66 @@ export function JobsPage({
   const [copiedKey, setCopiedKey] = useState('');
   const [copiedEmailKey, setCopiedEmailKey] = useState('');
   const [busyKey, setBusyKey] = useState('');
+  const [filterSheetOpen, setFilterSheetOpen] = useState(false);
+  const [searchFocused, setSearchFocused] = useState(false);
+
+  // Desktop master-detail selected key + Mobile/Tablet slide-over drawer record
+  const [selectedJobKey, setSelectedJobKey] = useState('');
+  const [mobileDrawerJob, setMobileDrawerJob] = useState<Job2027Record | null>(null);
+
+  // Porcelain mist canvas tint (#f6f4f9) so borderless pure-white cards lift organically
+  useEffect(() => {
+    document.body.classList.add('page-jobs-mist');
+    return () => {
+      document.body.classList.remove('page-jobs-mist');
+    };
+  }, []);
 
   useEffect(() => {
-    setView(initialView);
+    const next = splitInitialView(initialView, '');
+    setView(next.view);
+    if (next.ownership) setOwnership(next.ownership);
     setPage(1);
     setProfileApplied(false);
-    if (initialView === '即将截止') setSort('urgent');
+    if (next.view === '即将截止') setSort('urgent');
     else setSort('latest');
   }, [initialView]);
 
-  // Keep active filters synced in URL hash so refresh & share links preserve state
+  // Dismiss ownership popover on outside click / Escape
+  useEffect(() => {
+    if (!ownMenuOpen) return;
+    const onDown = (e: MouseEvent) => {
+      if (ownMenuRef.current && !ownMenuRef.current.contains(e.target as Node)) {
+        setOwnMenuOpen(false);
+      }
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') setOwnMenuOpen(false);
+    };
+    document.addEventListener('mousedown', onDown);
+    window.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('mousedown', onDown);
+      window.removeEventListener('keydown', onKey);
+    };
+  }, [ownMenuOpen]);
+
+  const lastQuerySeqRef = useRef(initialQuerySeq);
+  useEffect(() => {
+    if (initialQuerySeq !== lastQuerySeqRef.current) {
+      lastQuerySeqRef.current = initialQuerySeq;
+      setQ(initialQuery);
+      setPage(1);
+      setProfileApplied(false);
+    }
+  }, [initialQuery, initialQuerySeq]);
+
+  // Keep active filters synced in URL hash
   useEffect(() => {
     patchCurrentHashParams(
       {
         view: view === '全部岗位' ? undefined : view,
+        ownership: ownership || undefined,
         q: q.trim() || undefined,
         city: city || undefined,
         degree: degree || undefined,
@@ -140,20 +240,36 @@ export function JobsPage({
       },
       true
     );
-  }, [view, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort]);
+  }, [view, ownership, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort]);
+
+  // Keep desktop split pane synced with first loaded job whenever list refreshes
+  useEffect(() => {
+    const list = data?.items || [];
+    if (list.length === 0) {
+      setSelectedJobKey('');
+      return;
+    }
+    if (!list.some((item) => item.unique_key === selectedJobKey)) {
+      setSelectedJobKey(list[0].unique_key);
+    }
+  }, [data, selectedJobKey]);
+
+  const activeDesktopJob = useMemo(() => {
+    const list = data?.items || [];
+    return list.find((j) => j.unique_key === selectedJobKey) || list[0] || null;
+  }, [data, selectedJobKey]);
 
   function applyMyProfile() {
     if (!profile?.configured) {
       onOpenProfileModal();
       return;
     }
-    const targetView = profile.preferred_ownership || '全部岗位';
-    setView(targetView);
-    // Support ALL target cities from user profile via comma-separated OR matching
+    const targetSplit = splitInitialView(profile.preferred_ownership || '全部岗位', '');
+    setView(targetSplit.view);
+    setOwnership(targetSplit.ownership);
     const citiesJoined = (profile.target_cities || []).filter(Boolean).join(',');
     setCity(citiesJoined);
     setCohort(profile.cohort || '');
-    // Convert multi-role strings (e.g. "后端、算法/C++") into OR query groups ("后端|算法|C++")
     const rawRoles = profile.target_roles.trim();
     const roleTerms = rawRoles
       ? rawRoles
@@ -198,6 +314,7 @@ export function JobsPage({
       api
         .jobsSearch({
           view,
+          ownership,
           q: q.trim(),
           city,
           degree,
@@ -215,9 +332,10 @@ export function JobsPage({
         .finally(() => setLoading(false));
     }, 100);
     return () => clearTimeout(t);
-  }, [view, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort, page]);
+  }, [view, ownership, q, city, degree, batch, cohort, hasDeadline, hasPay, hideExpired, sort, page]);
 
   function resetFilters() {
+    setOwnership('');
     setQ('');
     setCity('');
     setDegree('');
@@ -253,9 +371,19 @@ export function JobsPage({
         .filter(Boolean)
     : [];
 
-  function removeSelectedCity(target: string) {
-    const rest = selectedCities.filter((c) => c !== target);
-    setCity(rest.join(','));
+  function toggleCity(target: string) {
+    if (selectedCities.includes(target)) {
+      setCity(selectedCities.filter((c) => c !== target).join(','));
+    } else {
+      setCity([...selectedCities, target].join(','));
+    }
+    setPage(1);
+  }
+
+  function cycleSort() {
+    const idx = SORT_CYCLE.findIndex((s) => s.value === sort);
+    const next = SORT_CYCLE[(idx + 1) % SORT_CYCLE.length];
+    setSort(next.value);
     setPage(1);
   }
 
@@ -273,316 +401,284 @@ export function JobsPage({
     }
   }
 
-  const hasFilters = Boolean(q || city || degree || batch || cohort || hasDeadline || hasPay || hideExpired);
+  function handleSelectCard(job: Job2027Record) {
+    setSelectedJobKey(job.unique_key);
+    if (window.innerWidth < 1024) {
+      setMobileDrawerJob(job);
+    }
+  }
+
+  const hasFilters = Boolean(ownership || q || city || degree || batch || cohort || hasDeadline || hasPay || hideExpired);
+  const sheetFilterCount =
+    (ownership ? 1 : 0) +
+    selectedCities.length +
+    (degree ? 1 : 0) +
+    (batch ? 1 : 0) +
+    (cohort ? 1 : 0) +
+    (hasPay ? 1 : 0) +
+    (hasDeadline ? 1 : 0) +
+    (hideExpired ? 1 : 0);
+
+  const currentSortShort = SORT_CYCLE.find((s) => s.value === sort)?.short || '最新';
+  const currentOwnershipShort =
+    OWNERSHIP_VIEWS.find((o) => o.value === ownership)?.label || '性质';
 
   return (
-    <div>
-      <div className="page-banner">
-        <div>
-          <p className="eyebrow">2027 CAMPUS RECRUITMENT · 2027 届校园招聘与实习广场</p>
-          <h1 className="page-title">2027 届校招岗位 &amp; 网申投递广场</h1>
-          <p className="page-subtitle">
-            实时更新 2027 届在招与实习网申批次（最新更新至 {facets?.latest_publish_date || '2026-12-14'}），重点企业直连往届 Offer 薪资参考，支持按个人画像一键筛岗并同步至「我的投递」进度中心。
-          </p>
-        </div>
+    <div className="jobs-redesign">
+      {/* 2-Row Minimal Velvet-Plum Search Console */}
+      <section className="jobs-velvet-console" aria-label="2027 校招检索台">
+        <div className="jvc-bg-layer" aria-hidden="true" />
 
-        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-          <button
-            type="button"
-            className={`btn ${profileApplied ? 'btn-primary' : ''}`}
-            onClick={applyMyProfile}
-          >
-            <Sparkles size={14} />
-            {profile?.configured ? '按我的画像一键筛岗' : '设置画像智能筛岗'}
-          </button>
-          <button type="button" className="btn" onClick={onGoTracker}>
-            <ClipboardCheck size={14} />
-            我的投递管理 ({totalTrackedCount}) <ArrowRight size={13} />
-          </button>
-        </div>
-      </div>
+        <div className="jvc-top-row">
+          <div className="jvc-title-stack">
+            <span className="jvc-eyebrow num">CAMPUS 2027</span>
+            <h1>校招广场</h1>
+          </div>
 
-      {/* 10 Original Views Strip */}
-      <div className="job-views-bar" role="tablist" aria-label="岗位分视图">
-        {(facets?.views || []).map((v) => {
-          const isActive = view === v.value;
-          const isUrgentTab = v.value === '即将截止';
-          const isLatestTab = v.value === '最新发布';
-          return (
+          <div className="jvc-top-actions">
             <button
-              key={v.value}
               type="button"
-              className={`job-view-pill ${isActive ? 'active' : ''} ${
-                isUrgentTab && !isActive ? 'urgent-pill' : ''
-              }`}
-              onClick={() => {
-                setView(v.value);
-                setSort(isUrgentTab ? 'urgent' : 'latest');
-                setPage(1);
-              }}
+              className={`jvc-glass-btn ${profileApplied ? 'is-gold' : ''}`}
+              onClick={applyMyProfile}
             >
-              {isUrgentTab && <Clock size={12} />}
-              {isLatestTab && <Flame size={12} />}
-              <span>{v.value}</span>
-              <small className="num">{v.count.toLocaleString()}</small>
+              <Sparkles size={12} />
+              <span>{profile?.configured ? '画像筛岗' : '设置画像'}</span>
             </button>
-          );
-        })}
-      </div>
+            <button type="button" className="jvc-glass-btn" onClick={onGoTracker}>
+              <ClipboardCheck size={12} />
+              <span>
+                投递台 <em className="num">{totalTrackedCount}</em>
+              </span>
+            </button>
+          </div>
+        </div>
 
-      {/* Multi-Filter Bar */}
-      <div className="filter-bar">
-        <div className="filter-row" style={{ alignItems: 'center' }}>
-          <div style={{ position: 'relative', flex: '1 1 300px', maxWidth: 460 }}>
-            <Search
-              size={15}
-              style={{
-                position: 'absolute',
-                left: 12,
-                top: '50%',
-                transform: 'translateY(-50%)',
-                color: 'var(--ink-muted)',
-              }}
-            />
+        {/* Row 2: Pure White Search Input + Explicit Filter Trigger + Focus Hot Popover */}
+        <div className="jvc-search-row">
+          <div className="jvc-search-box search-input-clearable">
+            <Search size={15} className="search-input-icon" />
             <input
-              className="input-control"
-              style={{ width: '100%', paddingLeft: 36 }}
               value={q}
-              placeholder="搜单位、岗位、专业要求或城市（空格支持多词，如：自动化 上海 / 算法 提前批）"
+              placeholder="搜公司、岗位、专业或城市…"
+              onFocus={() => setSearchFocused(true)}
+              onBlur={() => setSearchFocused(false)}
               onChange={(e) => {
                 setQ(e.target.value);
                 setProfileApplied(false);
                 setPage(1);
               }}
             />
-          </div>
-
-          <select
-            className="select-control"
-            value={selectedCities.length === 1 ? selectedCities[0] : ''}
-            onChange={(e) => {
-              const val = e.target.value;
-              if (!val) {
-                setCity('');
-              } else if (selectedCities.length > 0 && !selectedCities.includes(val)) {
-                setCity([...selectedCities, val].join(','));
-              } else {
-                setCity(val);
-              }
-              setPage(1);
-            }}
-            aria-label="按城市筛选"
-          >
-            <option value="">
-              {selectedCities.length > 1
-                ? `已选 ${selectedCities.length} 个意向城市（可继续追加）`
-                : '全部工作城市'}
-            </option>
-            <optgroup label="热门城市群">
-              <option value="长三角">长三角地区</option>
-              <option value="珠三角">珠三角地区</option>
-              <option value="京津冀">京津冀地区</option>
-              <option value="川渝">川渝地区</option>
-            </optgroup>
-            <optgroup label="高频城市">
-              {(facets?.cities || []).map((c) => (
-                <option key={c.value} value={c.value}>
-                  {c.value} ({c.count})
-                </option>
-              ))}
-            </optgroup>
-          </select>
-
-          <select
-            className="select-control"
-            value={degree}
-            onChange={(e) => {
-              setDegree(e.target.value);
-              setPage(1);
-            }}
-            aria-label="按学历筛选"
-          >
-            <option value="">全部学历要求</option>
-            {(facets?.degrees || []).map((d) => (
-              <option key={d.value} value={d.value}>
-                {d.value} ({d.count})
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select-control"
-            value={batch}
-            onChange={(e) => {
-              setBatch(e.target.value);
-              setPage(1);
-            }}
-            aria-label="按招聘批次筛选"
-          >
-            <option value="">全部招聘类型</option>
-            {(facets?.batches || []).map((b) => (
-              <option key={b.value} value={b.value}>
-                {b.value} ({b.count})
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select-control"
-            value={cohort}
-            onChange={(e) => {
-              setCohort(e.target.value);
-              setPage(1);
-            }}
-            aria-label="按届别筛选"
-          >
-            <option value="">全部届别</option>
-            {(facets?.cohorts || []).map((c) => (
-              <option key={c.value} value={c.value}>
-                {c.value} ({c.count})
-              </option>
-            ))}
-          </select>
-
-          <select
-            className="select-control"
-            value={sort}
-            onChange={(e) => {
-              setSort(e.target.value);
-              setPage(1);
-            }}
-            aria-label="排序方式"
-          >
-            <option value="latest">按最新发布排序</option>
-            <option value="urgent">按即将截止优先</option>
-            <option value="pay_first">按含往届薪资优先</option>
-          </select>
-        </div>
-
-        <div
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            justifyContent: 'space-between',
-            gap: 12,
-            flexWrap: 'wrap',
-            paddingTop: 6,
-            borderTop: '1px solid #f0eee7',
-          }}
-        >
-          <div style={{ display: 'flex', alignItems: 'center', gap: 16, flexWrap: 'wrap' }}>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={hasPay}
-                onChange={(e) => {
-                  setHasPay(e.target.checked);
+            {q && (
+              <button
+                type="button"
+                className="search-clear-btn"
+                onClick={() => {
+                  setQ('');
+                  setProfileApplied(false);
                   setPage(1);
                 }}
-              />
-              仅看含往届薪资/Offer 实证 ({facets?.with_pay_hint ?? 847})
-            </label>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={hasDeadline}
-                onChange={(e) => {
-                  setHasDeadline(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              仅看标注明确截止日期 ({facets?.with_deadline ?? 524})
-            </label>
-            <label
-              style={{
-                display: 'inline-flex',
-                alignItems: 'center',
-                gap: 6,
-                fontSize: 13,
-                color: 'var(--ink-secondary)',
-                cursor: 'pointer',
-              }}
-            >
-              <input
-                type="checkbox"
-                checked={hideExpired || view === '即将截止'}
-                disabled={view === '即将截止'}
-                onChange={(e) => {
-                  setHideExpired(e.target.checked);
-                  setPage(1);
-                }}
-              />
-              隐藏已截网岗位 {facets?.expired_count ? `(${facets.expired_count})` : ''}
-            </label>
-            {selectedCities.length > 0 && (
-              <div style={{ display: 'inline-flex', alignItems: 'center', gap: 5, flexWrap: 'wrap' }}>
-                {selectedCities.map((c) => (
-                  <button
-                    key={c}
-                    type="button"
-                    className="badge badge-accent"
-                    style={{ cursor: 'pointer' }}
-                    onClick={() => removeSelectedCity(c)}
-                    title="点击移除该城市筛选"
-                  >
-                    {c} <X size={11} />
-                  </button>
-                ))}
+                aria-label="清空搜索"
+              >
+                <X size={13} />
+              </button>
+            )}
+
+            {/* Clean Focus-Only Hot Keyword Popover */}
+            {searchFocused && !q && (
+              <div
+                className="jvc-hot-popover"
+                onMouseDown={(e) => e.preventDefault()}
+              >
+                <span className="jvc-hot-popover-label">热门直达</span>
+                <div className="jvc-hot-popover-chips">
+                  {HOT_JOB_KEYWORDS.map((kw) => (
+                    <button
+                      key={kw}
+                      type="button"
+                      className="jvc-hot-pop-chip"
+                      onClick={() => {
+                        setQ(kw);
+                        setSearchFocused(false);
+                        setPage(1);
+                      }}
+                    >
+                      {kw}
+                    </button>
+                  ))}
+                </div>
               </div>
             )}
+          </div>
+
+          <button
+            type="button"
+            className={`jvc-filter-btn ${sheetFilterCount > 0 ? 'is-active' : ''}`}
+            onClick={() => setFilterSheetOpen(true)}
+          >
+            <SlidersHorizontal size={13} />
+            <span>筛选</span>
+            {sheetFilterCount > 0 && <em className="num">{sheetFilterCount}</em>}
+          </button>
+        </div>
+      </section>
+
+      {/* Scheme A: Zero-Scroll 4-Segment Primary Control + Ownership Popover & Quiet Bar */}
+      <div className="jobs-toolbar-unified">
+        <nav className="jobs-primary-seg" role="tablist" aria-label="校招主视图">
+          {PRIMARY_VIEWS.map((pv) => {
+            const isActive = view === pv.value;
+            return (
+              <button
+                key={pv.value}
+                type="button"
+                role="tab"
+                aria-selected={isActive}
+                className={`jobs-seg-btn ${isActive ? 'is-active' : ''}`}
+                onClick={() => {
+                  setView(pv.value);
+                  setSort(pv.value === '即将截止' ? 'urgent' : 'latest');
+                  setPage(1);
+                }}
+              >
+                {pv.label}
+              </button>
+            );
+          })}
+        </nav>
+
+        <div className="jobs-quiet-bar">
+          <div className="jobs-quiet-left">
+            {/* Ownership Dropdown Pill */}
+            <div className="jobs-own-wrap" ref={ownMenuRef}>
+              <button
+                type="button"
+                className={`jobs-qpill ${ownership ? 'is-plum' : ''}`}
+                aria-expanded={ownMenuOpen}
+                onClick={() => setOwnMenuOpen((v) => !v)}
+              >
+                <span>{ownership ? currentOwnershipShort : '性质'}</span>
+                <ChevronDown
+                  size={12}
+                  style={{
+                    transform: ownMenuOpen ? 'rotate(180deg)' : 'none',
+                    transition: 'transform 0.16s ease',
+                  }}
+                />
+              </button>
+
+              {ownMenuOpen && (
+                <div className="jobs-own-popover" role="menu" aria-label="按单位性质筛选">
+                  {OWNERSHIP_VIEWS.map((opt) => {
+                    const active = ownership === opt.value;
+                    return (
+                      <button
+                        key={opt.value || 'all'}
+                        type="button"
+                        role="menuitem"
+                        className={`jobs-own-item ${active ? 'is-active' : ''}`}
+                        onClick={() => {
+                          setOwnership(opt.value);
+                          setOwnMenuOpen(false);
+                          setPage(1);
+                        }}
+                      >
+                        <span>{opt.label}</span>
+                        {active && <Check size={12} />}
+                      </button>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+
+            <button
+              type="button"
+              className={`jobs-qpill ${sort !== 'latest' ? 'is-plum' : ''}`}
+              onClick={cycleSort}
+              title="点击切换排序方式"
+            >
+              <ArrowUpDown size={11} />
+              <span>{currentSortShort}</span>
+            </button>
+
+            <button
+              type="button"
+              className={`jobs-qpill ${hasPay ? 'is-gold' : ''}`}
+              onClick={() => {
+                setHasPay((v) => !v);
+                setPage(1);
+              }}
+            >
+              <Sparkles size={11} />
+              <span>含薪资</span>
+            </button>
+
+            {selectedCities.map((c) => (
+              <button
+                key={c}
+                type="button"
+                className="jobs-qpill is-plum"
+                onClick={() => toggleCity(c)}
+                title="点击移除"
+              >
+                <span>{c}</span>
+                <X size={10} />
+              </button>
+            ))}
+
+            {degree && (
+              <button
+                type="button"
+                className="jobs-qpill is-plum"
+                onClick={() => {
+                  setDegree('');
+                  setPage(1);
+                }}
+              >
+                <span>{degree}</span>
+                <X size={10} />
+              </button>
+            )}
+
+            {batch && (
+              <button
+                type="button"
+                className="jobs-qpill is-plum"
+                onClick={() => {
+                  setBatch('');
+                  setPage(1);
+                }}
+              >
+                <span>{batch}</span>
+                <X size={10} />
+              </button>
+            )}
+
+            {cohort && (
+              <button
+                type="button"
+                className="jobs-qpill is-plum"
+                onClick={() => {
+                  setCohort('');
+                  setPage(1);
+                }}
+              >
+                <span>{cohort}</span>
+                <X size={10} />
+              </button>
+            )}
+
             {hasFilters && (
-              <button type="button" className="btn btn-sm" onClick={resetFilters}>
-                清空筛选
+              <button type="button" className="jobs-reset-link" onClick={resetFilters}>
+                清空
               </button>
             )}
           </div>
 
           {data && (
-            <div style={{ fontSize: 12.5, color: 'var(--ink-secondary)' }}>
-              视图：{view} · 命中{' '}
-              <strong className="num" style={{ color: 'var(--ink)' }}>
-                {data.total.toLocaleString()}
-              </strong>{' '}
-              条
-              {data.slice_stats.with_pay_count > 0 && (
-                <span>
-                  {' '}
-                  · 含往届薪资{' '}
-                  <strong className="num" style={{ color: 'var(--pay)' }}>
-                    {data.slice_stats.with_pay_count}
-                  </strong>{' '}
-                  条
-                </span>
-              )}
-              {data.slice_stats.urgent_count > 0 && (
-                <span>
-                  {' '}
-                  · 即将截止{' '}
-                  <strong className="num" style={{ color: 'var(--warn)' }}>
-                    {data.slice_stats.urgent_count}
-                  </strong>{' '}
-                  条
-                </span>
-              )}
-            </div>
+            <span className="jobs-quiet-total num">
+              {data.total.toLocaleString()} 岗
+            </span>
           )}
         </div>
       </div>
@@ -592,7 +688,6 @@ export function JobsPage({
           className="card"
           style={{
             padding: '12px 16px',
-            marginBottom: 14,
             background: 'var(--warn-soft)',
             borderColor: '#efc4b8',
             color: 'var(--warn)',
@@ -603,360 +698,328 @@ export function JobsPage({
         </div>
       )}
 
-      {/* Job Cards */}
+      {/* Main Content: Master-Detail Split Workspace on Desktop, Single Feed + Drawer on Mobile */}
       {loading && !data ? (
-        <div className="loading-state">正在检索 2027 届校园招聘岗位库…</div>
+        <div className="jobs-split-workspace">
+          <div className="jobs-split-list">
+            {Array.from({ length: 5 }).map((_, i) => (
+              <div key={i} className="skeleton-card" style={{ height: 146 }} />
+            ))}
+          </div>
+          <div className="jobs-split-detail">
+            <div className="skeleton-card" style={{ height: 520 }} />
+          </div>
+        </div>
       ) : data && data.items.length > 0 ? (
-        <>
-          <div className="job-list">
-            {data.items.map((job, idx) => {
-              const tracked = trackedByJobKey.get(job.unique_key);
-              const applyIsUrl = isHttpUrl(job.apply_url);
-              const sourceIsUrl = isHttpUrl(job.source_url);
-              const hasDistinctSource = sourceIsUrl && job.source_url !== job.apply_url;
-              const linkEmployerName = job.pay_hint?.employer_name || job.matched_employer || '';
-              const isBusy = busyKey === job.unique_key;
+        <div className="jobs-split-workspace">
+          {/* Left Feed: Borderless Calm Ceramic Cards (Zero Left Color Stripe) */}
+          <div className="jobs-split-list-col">
+            <div
+              className="jobs-split-list"
+              style={{ opacity: loading ? 0.6 : 1, transition: 'opacity 0.16s ease' }}
+            >
+              {data.items.map((job, idx) => {
+                const tracked = trackedByJobKey.get(job.unique_key);
+                const applyIsUrl = isHttpUrl(job.apply_url);
+                const sourceIsUrl = isHttpUrl(job.source_url);
+                const linkEmployerName = job.pay_hint?.employer_name || job.matched_employer || '';
+                const isBusy = busyKey === job.unique_key;
+                const isSelected = activeDesktopJob?.unique_key === job.unique_key;
+                const parsedRoles = parseJobRoles(job.positions, job.job_type);
+                const compactCities = formatCompactCities(job.locations, 2);
+                const compactMajor = formatCompactMajorLine(job.majors);
+                const heroPay = job.pay_hint ? formatHeroPayBadge(job.pay_hint.pay_badge) : null;
 
-              return (
-                <article
-                  key={job.unique_key}
-                  className={`job-card stagger-item ${job.is_urgent ? 'job-card-urgent' : ''} ${
-                    job.is_expired ? 'job-card-expired' : ''
-                  }`}
-                  style={{ animationDelay: `${Math.min(idx, 9) * 22}ms` }}
-                >
-                  <div className="job-card-main">
-                    <div className="job-card-head">
-                      <CompanyLogo
-                        name={job.company_name}
-                        logoUrl={job.logo_url}
-                        logoDomain={job.logo_domain}
-                        matchedEmployer={linkEmployerName}
-                        officialSite={job.official_site}
-                        parentCompany={job.parent_company}
-                        parentOfficialSite={job.parent_official_site}
-                        applyUrl={job.apply_url}
-                        sourceUrl={job.source_url}
-                        ownership={job.ownership}
-                        industry={job.finance_tag ? '金融' : ''}
-                        size="sm"
-                      />
-                      {linkEmployerName ? (
-                        <button
-                          type="button"
-                          className="link-btn job-company-name"
-                          onClick={() =>
-                            onSelectEmployer(linkEmployerName, job.matched_master_id || undefined)
-                          }
-                          title="点击查看该企业往届岗位薪资与真实 Offer 档案"
-                        >
-                          {job.company_name}
-                        </button>
-                      ) : (
-                        <span className="job-company-name">{job.company_name}</span>
-                      )}
+                // Unified calm subtitle chain (replaces mixed gray/purple/plain badges)
+                const subTokens = [job.ownership, job.batch_tags[0]].filter(Boolean);
 
-                      <OwnershipBadge ownership={job.ownership} />
-                      {job.finance_tag && <span className="badge badge-neutral">金融行业</span>}
-                      {job.is_expired ? (
-                        <span className="badge badge-neutral" style={{ opacity: 0.78 }}>
-                          已截网
-                        </span>
-                      ) : job.is_urgent ? (
-                        <span className="badge badge-warn">
-                          <Clock size={11} />{' '}
-                          {job.days_left === 0
-                            ? '今日截止'
-                            : job.days_left != null
-                              ? `剩 ${job.days_left} 天截止`
-                              : '即将截止'}
-                        </span>
-                      ) : null}
-                      {job.apply_channel && (
-                        <span className="badge badge-channel">{job.apply_channel}</span>
-                      )}
-                      {job.is_latest && (
-                        <span className="badge badge-accent">
-                          <Flame size={11} /> 最新发布
-                        </span>
-                      )}
-                      {tracked && (
-                        <button
-                          type="button"
-                          className="badge badge-accent"
-                          style={{ cursor: 'pointer' }}
-                          onClick={onGoTracker}
-                          title="已在你的投递管理清单中，点击前往管理"
-                        >
-                          <ClipboardCheck size={11} /> 已在清单：{STAGE_LABEL[tracked.stage]}
-                        </button>
-                      )}
-                      {job.pay_hint && (
-                        <button
-                          type="button"
-                          className="badge badge-pay job-pay-link"
-                          onClick={() =>
-                            onSelectEmployer(
-                              job.pay_hint!.employer_name,
-                              job.pay_hint!.master_id || undefined
-                            )
-                          }
-                          title="点击查看完整往届薪资与 Offer 实证"
-                        >
-                          <Sparkles size={11} /> {job.pay_hint.pay_badge} ↗
-                        </button>
-                      )}
-                    </div>
-
-                    <div className="job-positions">
-                      <Briefcase size={14} color="var(--accent)" style={{ flexShrink: 0, marginTop: 3 }} />
-                      <span>{job.positions || '详见官方校招公告'}</span>
-                    </div>
-
-                    {job.majors && (
-                      <div className="job-majors">
-                        <strong>专业要求：</strong>
-                        {job.majors}
+                return (
+                  <article
+                    key={job.unique_key}
+                    className={`jcard stagger-item ${isSelected ? 'is-selected' : ''} ${
+                      job.is_expired ? 'is-expired' : ''
+                    }`}
+                    style={{ animationDelay: `${Math.min(idx, 8) * 18}ms` }}
+                    role="button"
+                    tabIndex={0}
+                    onClick={() => handleSelectCard(job)}
+                    onKeyDown={(e) => {
+                      if (e.key === 'Enter' || e.key === ' ') {
+                        e.preventDefault();
+                        handleSelectCard(job);
+                      }
+                    }}
+                    aria-label={`查看 ${job.company_name} 校招详情`}
+                  >
+                    {/* Tier 1: Company Identity (Left) + Hero Matte-Gold Salary / Urgent Signal (Right) */}
+                    <div className="jcard-top">
+                      <div className="jcard-company-col">
+                        <CompanyLogo
+                          name={job.company_name}
+                          logoUrl={job.logo_url}
+                          logoDomain={job.logo_domain}
+                          matchedEmployer={linkEmployerName}
+                          officialSite={job.official_site}
+                          parentCompany={job.parent_company}
+                          parentOfficialSite={job.parent_official_site}
+                          applyUrl={job.apply_url}
+                          sourceUrl={job.source_url}
+                          ownership={job.ownership}
+                          industry={job.finance_tag ? '金融' : ''}
+                          size="sm"
+                        />
+                        <div className="jcard-company-text">
+                          <h3 className="jcard-name" title={job.company_name}>
+                            {job.company_name}
+                          </h3>
+                          <div className="jcard-subchain">
+                            <span>{subTokens.join(' · ') || '校招单位'}</span>
+                            {job.is_latest && (
+                              <span className="jcard-new-dot-label">
+                                <i aria-hidden="true" />
+                                新发布
+                              </span>
+                            )}
+                          </div>
+                        </div>
                       </div>
-                    )}
 
-                    <div className="job-meta-row">
-                      {job.locations && (
-                        <span className="job-meta-item" title={job.locations}>
-                          <MapPin size={13} color="var(--ink-muted)" />
-                          {job.locations.length > 34
-                            ? `${job.locations.slice(0, 34)}…`
-                            : job.locations}
-                        </span>
-                      )}
-                      <span className="job-meta-item">
-                        <GraduationCap size={13} color="var(--ink-muted)" />
-                        {job.degree_raw || job.degree_norm}
-                      </span>
-                      {job.cohort && <span className="badge badge-neutral">{job.cohort}</span>}
-                      {job.batch_tags.slice(0, 3).map((bt) => (
-                        <span key={bt} className="badge badge-neutral">
-                          {bt}
-                        </span>
-                      ))}
-                      {job.publish_date && (
-                        <span className="job-meta-item num">
-                          <Calendar size={12} color="var(--ink-muted)" /> 发布 {job.publish_date}
-                        </span>
-                      )}
+                      <div className="jcard-hero-right">
+                        {heroPay && job.pay_hint ? (
+                          <button
+                            type="button"
+                            className="jcard-pay-hero"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              onSelectEmployer(
+                                job.pay_hint!.employer_name,
+                                job.pay_hint!.master_id || undefined
+                              );
+                            }}
+                            title="点击查看完整往届薪资与真实 Offer"
+                          >
+                            <strong className="num">
+                              {heroPay.value}
+                              {heroPay.hasAnnualUnit && <small className="jcard-pay-unit">/年</small>}
+                            </strong>
+                            <span>{heroPay.label} ↗</span>
+                          </button>
+                        ) : job.is_expired ? (
+                          <span className="jcard-ddl-pill is-expired">已截网</span>
+                        ) : job.is_urgent ? (
+                          <span className="jcard-ddl-pill is-urgent num">
+                            {job.days_left === 0
+                              ? '今日截止'
+                              : job.days_left != null
+                                ? `剩 ${job.days_left} 天`
+                                : '即将截止'}
+                          </span>
+                        ) : job.deadline_date ? (
+                          <span className="jcard-ddl-pill num">{job.deadline_date.slice(5)} 止</span>
+                        ) : null}
+                      </div>
                     </div>
-                  </div>
 
-                  {/* Right Action Panel */}
-                  <div className="job-card-side">
-                    <div className="job-deadline-box">
-                      <span className="job-deadline-label">截止时间</span>
-                      <strong
-                        className={`num ${
-                          job.is_expired
-                            ? 'deadline-expired'
-                            : job.is_urgent || job.deadline_date
-                              ? 'deadline-highlight'
-                              : ''
+                    {/* Tier 2: Bounded Roles Preview + Single-Line Meta */}
+                    <div className="jcard-mid">
+                      {parsedRoles.isList ? (
+                        <div className="jcard-roles-row">
+                          {parsedRoles.roles.slice(0, 2).map((role) => (
+                            <span key={role} className="jcard-role-pill" title={role}>
+                              {role.length > 11 ? `${role.slice(0, 11)}…` : role}
+                            </span>
+                          ))}
+                          {parsedRoles.roles.length > 2 && (
+                            <span className="jcard-role-more num">
+                              +{parsedRoles.roles.length - 2}岗
+                            </span>
+                          )}
+                        </div>
+                      ) : (
+                        <p className="jcard-roles-clamp">
+                          <Briefcase size={12} color="var(--accent)" style={{ flexShrink: 0, marginTop: 3 }} />
+                          <span>{parsedRoles.fallbackText}</span>
+                        </p>
+                      )}
+
+                      <div className="jcard-meta-line">
+                        {compactCities.display && (
+                          <span className="jcard-meta-item" title={job.locations}>
+                            <MapPin size={11} />
+                            {compactCities.display}
+                          </span>
+                        )}
+                        <span className="jcard-meta-item">
+                          <GraduationCap size={11} />
+                          {job.degree_norm || job.degree_raw}
+                        </span>
+                        {compactMajor && (
+                          <span className="jcard-meta-major" title={job.majors}>
+                            · {compactMajor}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Tier 3: Quiet Deadline + 2 Minimal Actions (No Redundant 详情› Text) */}
+                    <div className="jcard-foot">
+                      <span
+                        className={`jcard-foot-ddl num ${
+                          job.is_expired ? 'is-expired' : job.is_urgent ? 'is-urgent' : ''
                         }`}
                       >
-                        {job.deadline_date || job.deadline_text || '尽快投递'}
-                      </strong>
-                      {job.is_expired ? (
-                        <span className="job-ddl-sub expired">已过截止日</span>
-                      ) : job.days_left === 0 ? (
-                        <span className="job-ddl-sub urgent">今日闭网</span>
-                      ) : job.days_left != null && job.days_left > 0 && job.days_left <= 7 ? (
-                        <span className="job-ddl-sub urgent">距截止剩 {job.days_left} 天</span>
-                      ) : null}
-                    </div>
+                        <Clock size={11} />
+                        {job.is_expired
+                          ? '已截网'
+                          : job.deadline_date || job.deadline_text || '招满即止'}
+                      </span>
 
-                    <div className="job-actions">
-                      {job.apply_email && !applyIsUrl ? (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ width: '100%' }}
-                          onClick={() => copyEmail(job)}
-                          title={`点击复制投递邮箱：${job.apply_email}`}
-                        >
-                          {copiedEmailKey === job.unique_key ? (
-                            <>
-                              <Check size={12} /> 已复制邮箱
-                            </>
-                          ) : (
-                            <>
-                              <Mail size={12} /> 复制投递邮箱
-                            </>
-                          )}
-                        </button>
-                      ) : applyIsUrl ? (
-                        <a
-                          href={job.apply_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-primary btn-sm"
-                          style={{ width: '100%' }}
-                        >
-                          {job.apply_channel === '公众号'
-                            ? '查看公众号'
-                            : job.apply_channel === '北森系统' || job.apply_channel === 'Moka系统'
-                              ? `${job.apply_channel.replace('系统', '')}直达`
-                              : '网申直达'}{' '}
-                          <ExternalLink size={12} />
-                        </a>
-                      ) : job.apply_url ? (
-                        <button
-                          type="button"
-                          className="btn btn-primary btn-sm"
-                          style={{ width: '100%' }}
-                          onClick={() => copyApply(job)}
-                          title={job.apply_url}
-                        >
-                          {copiedKey === job.unique_key ? (
-                            <>
-                              <Check size={12} /> 已复制投递方式
-                            </>
-                          ) : (
-                            <>
-                              <Copy size={12} /> 复制投递方式
-                            </>
-                          )}
-                        </button>
-                      ) : sourceIsUrl ? (
-                        <a
-                          href={job.source_url}
-                          target="_blank"
-                          rel="noreferrer"
-                          className="btn btn-primary btn-sm"
-                          style={{ width: '100%' }}
-                        >
-                          查看公告 <ExternalLink size={12} />
-                        </a>
-                      ) : null}
-
-                      {job.apply_email && applyIsUrl && (
-                        <button
-                          type="button"
-                          className="btn btn-sm"
-                          style={{ width: '100%' }}
-                          onClick={() => copyEmail(job)}
-                          title={`复制邮箱：${job.apply_email}`}
-                        >
-                          {copiedEmailKey === job.unique_key ? (
-                            <>
-                              <Check size={12} /> 已复制邮箱
-                            </>
-                          ) : (
-                            <>
-                              <Mail size={12} /> 复制邮箱
-                            </>
-                          )}
-                        </button>
-                      )}
-
-                      <div style={{ display: 'flex', gap: 6, width: '100%' }}>
+                      <div
+                        className="jcard-foot-actions"
+                        onClick={(e) => e.stopPropagation()}
+                      >
                         {!tracked ? (
-                          <>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              style={{ flex: 1 }}
-                              disabled={isBusy}
-                              onClick={() => handleQuickTrack(job, 'wishlist')}
-                              title="加入「我的投递」待投递清单"
-                            >
-                              <Plus size={12} /> 待投递
-                            </button>
-                            <button
-                              type="button"
-                              className="btn btn-sm"
-                              disabled={isBusy}
-                              onClick={() => handleQuickTrack(job, 'applied')}
-                              title="直接记录为已网申（自动记今日投递）"
-                            >
-                              已投
-                            </button>
-                          </>
+                          <button
+                            type="button"
+                            className="jcard-btn-ghost"
+                            disabled={isBusy}
+                            onClick={() => handleQuickTrack(job, 'wishlist')}
+                            title="收藏至「我的投递」待投递清单"
+                          >
+                            <Bookmark size={12} />
+                            <span>待投递</span>
+                          </button>
                         ) : tracked.stage === 'wishlist' ? (
                           <button
                             type="button"
-                            className="btn btn-sm track-active"
-                            style={{ flex: 1 }}
+                            className="jcard-btn-ghost is-tracked"
                             disabled={isBusy}
                             onClick={() => handleQuickTrack(job, 'applied')}
-                            title="推进为「已网申」"
+                            title="点击推进为「已网申」"
                           >
-                            <Bookmark size={12} /> 标为已投 →
+                            <Check size={12} />
+                            <span>标为已投</span>
                           </button>
                         ) : (
                           <button
                             type="button"
-                            className="btn btn-sm track-active"
-                            style={{ flex: 1 }}
+                            className="jcard-btn-ghost is-tracked"
                             onClick={onGoTracker}
+                            title="查看我的投递进度"
                           >
-                            <Check size={12} /> {STAGE_LABEL[tracked.stage]}
+                            <Check size={12} />
+                            <span>{STAGE_LABEL[tracked.stage]}</span>
                           </button>
                         )}
 
-                        {hasDistinctSource && (
+                        {job.apply_email && !applyIsUrl ? (
+                          <button
+                            type="button"
+                            className="jcard-btn-plum"
+                            onClick={() => copyEmail(job)}
+                            title={`复制投递邮箱：${job.apply_email}`}
+                          >
+                            {copiedEmailKey === job.unique_key ? (
+                              <>
+                                <Check size={12} /> 已复制
+                              </>
+                            ) : (
+                              <>
+                                <Mail size={12} /> 邮箱
+                              </>
+                            )}
+                          </button>
+                        ) : applyIsUrl ? (
+                          <a
+                            href={job.apply_url}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="jcard-btn-plum"
+                          >
+                            {job.apply_channel === '北森系统' || job.apply_channel === 'Moka系统'
+                              ? `${job.apply_channel.replace('系统', '')}直达`
+                              : '网申直达'}
+                            <ExternalLink size={11} />
+                          </a>
+                        ) : job.apply_url ? (
+                          <button
+                            type="button"
+                            className="jcard-btn-plum"
+                            onClick={() => copyApply(job)}
+                            title={job.apply_url}
+                          >
+                            {copiedKey === job.unique_key ? (
+                              <>
+                                <Check size={12} /> 已复制
+                              </>
+                            ) : (
+                              <>
+                                <Copy size={12} /> 投递方式
+                              </>
+                            )}
+                          </button>
+                        ) : sourceIsUrl ? (
                           <a
                             href={job.source_url}
                             target="_blank"
                             rel="noreferrer"
-                            className="btn btn-sm"
-                            title="查看原始招聘公告"
+                            className="jcard-btn-plum"
                           >
-                            公告
+                            看公告 <ExternalLink size={11} />
                           </a>
-                        )}
-
-                        {linkEmployerName && (
-                          <button
-                            type="button"
-                            className="btn btn-sm"
-                            title="查看企业往届薪资与真实 Offer"
-                            onClick={() =>
-                              onSelectEmployer(linkEmployerName, job.matched_master_id || undefined)
-                            }
-                          >
-                            <Building2 size={12} />
-                          </button>
-                        )}
+                        ) : null}
                       </div>
                     </div>
-                  </div>
-                </article>
-              );
-            })}
-          </div>
+                  </article>
+                );
+              })}
+            </div>
 
-          <div className="pagination">
-            <span>
-              共 <strong className="num">{data.total.toLocaleString()}</strong> 条岗位 · 第{' '}
-              <strong className="num">{data.page}</strong> / {data.total_pages} 页
-            </span>
-            <div className="pagination-btns">
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={data.page <= 1}
-                onClick={() => setPage((p) => Math.max(1, p - 1))}
-              >
-                上一页
-              </button>
-              <button
-                type="button"
-                className="btn btn-sm"
-                disabled={data.page >= data.total_pages}
-                onClick={() => setPage((p) => Math.min(data.total_pages, p + 1))}
-              >
-                下一页
-              </button>
+            <div className="pagination jobs-pagination">
+              <span>
+                共 <strong className="num">{data.total.toLocaleString()}</strong> 条 · 第{' '}
+                <strong className="num">{data.page}</strong>/{data.total_pages} 页
+              </span>
+              <div className="pagination-btns">
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={data.page <= 1}
+                  onClick={() => {
+                    setPage((p) => Math.max(1, p - 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  上一页
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-sm"
+                  disabled={data.page >= data.total_pages}
+                  onClick={() => {
+                    setPage((p) => Math.min(data.total_pages, p + 1));
+                    window.scrollTo({ top: 0, behavior: 'smooth' });
+                  }}
+                >
+                  下一页
+                </button>
+              </div>
             </div>
           </div>
-        </>
+
+          {/* Right Sticky Split Pane (Desktop >= 1024px Only) */}
+          <aside className="jobs-split-detail" aria-label="岗位详情面板">
+            <JobDetailContent
+              mode="panel"
+              job={activeDesktopJob}
+              tracked={activeDesktopJob ? trackedByJobKey.get(activeDesktopJob.unique_key) : undefined}
+              busy={activeDesktopJob ? busyKey === activeDesktopJob.unique_key : false}
+              onQuickTrack={handleQuickTrack}
+              onGoTracker={onGoTracker}
+              onSelectEmployer={onSelectEmployer}
+            />
+          </aside>
+        </div>
       ) : (
         <div className="empty-state">
           <p style={{ margin: '0 0 12px' }}>当前筛选条件下未命中 2027 届岗位记录。</p>
@@ -965,6 +1028,73 @@ export function JobsPage({
           </button>
         </div>
       )}
+
+      {/* All-Capsule Advanced Filter Sheet */}
+      <JobFilterSheet
+        open={filterSheetOpen}
+        facets={facets}
+        view={view}
+        ownership={ownership}
+        selectedCities={selectedCities}
+        degree={degree}
+        batch={batch}
+        cohort={cohort}
+        sort={sort}
+        hasPay={hasPay}
+        hasDeadline={hasDeadline}
+        hideExpired={hideExpired}
+        totalMatched={data?.total}
+        onChangeOwnership={(v) => {
+          setOwnership(v);
+          setPage(1);
+        }}
+        onToggleCity={toggleCity}
+        onClearCities={() => {
+          setCity('');
+          setPage(1);
+        }}
+        onChangeDegree={(v) => {
+          setDegree(v);
+          setPage(1);
+        }}
+        onChangeBatch={(v) => {
+          setBatch(v);
+          setPage(1);
+        }}
+        onChangeCohort={(v) => {
+          setCohort(v);
+          setPage(1);
+        }}
+        onChangeSort={(v) => {
+          setSort(v);
+          setPage(1);
+        }}
+        onToggleHasPay={() => {
+          setHasPay((v) => !v);
+          setPage(1);
+        }}
+        onToggleHasDeadline={() => {
+          setHasDeadline((v) => !v);
+          setPage(1);
+        }}
+        onToggleHideExpired={() => {
+          setHideExpired((v) => !v);
+          setPage(1);
+        }}
+        onResetAll={resetFilters}
+        onClose={() => setFilterSheetOpen(false)}
+      />
+
+      {/* Mobile & Tablet Slide-Over Detail Drawer (< 1024px) */}
+      <JobDetailDrawer
+        job={mobileDrawerJob}
+        tracked={mobileDrawerJob ? trackedByJobKey.get(mobileDrawerJob.unique_key) : undefined}
+        busy={mobileDrawerJob ? busyKey === mobileDrawerJob.unique_key : false}
+        onClose={() => setMobileDrawerJob(null)}
+        onQuickTrack={handleQuickTrack}
+        onGoTracker={onGoTracker}
+        onSelectEmployer={onSelectEmployer}
+      />
     </div>
   );
 }

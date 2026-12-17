@@ -2,12 +2,20 @@ import {
   allValidOffersCache,
   cityMatchesRegion,
   companyById,
+  companyByNorm,
   computePayStats,
   expandRegionTerms,
+  extractParentBrandNames,
+  fmtPayRange,
+  getEnrichmentForCompany,
   getParentInfo,
   isSoeOwnership,
+  normalizeCompanyName,
   normalizeOwnershipLabel,
+  parsePayBounds,
   safeJsonParse,
+  seedEmployerByNorm,
+  webBenchmarks,
 } from './db.mjs';
 import { resolveEntityLogo } from './logos.mjs';
 
@@ -254,19 +262,132 @@ export function searchOffers({
   };
 }
 
+function extractOfferPerks(content) {
+  const text = String(content || '');
+  if (!text) return [];
+  const perks = [];
+  const push = (label) => {
+    if (!perks.includes(label)) perks.push(label);
+  };
+  const ins = text.match(/([六七八九]险[一二两]金|五险[二两]金)/);
+  if (ins) push(ins[1].replace('两', '二'));
+  else if (/企业年金/.test(text)) push('含企业年金');
+
+  const gjj = text.match(/公积金[^，,。；;\n]{0,8}?(\d{1,2}%)/);
+  if (gjj) push(`公积金 ${gjj[1]}`);
+  else if (/公积金顶格|顶格交/.test(text)) push('公积金顶格');
+
+  if (/解决(?:北京|上海|深圳|广州|杭州)?户口|北京户口|上海户口|落户/.test(text)) {
+    const cityHukou = text.match(/(北京|上海|深圳|广州|杭州)户口/);
+    push(cityHukou ? `解决${cityHukou[1]}户口` : '协助落户');
+  }
+  if (/事业编|正式编制|备案制/.test(text)) {
+    push(/事业编/.test(text) ? '事业编制' : /备案制/.test(text) ? '备案制' : '正式编制');
+  }
+  if (/单人宿舍|人才公寓|免费宿舍|包住|包吃住|提供住宿/.test(text)) {
+    push(/人才公寓/.test(text) ? '人才公寓' : /包吃住/.test(text) ? '包吃住' : '提供宿舍/住宿');
+  }
+  if (/安家费|住房补贴|租房补贴/.test(text)) {
+    push(/安家费/.test(text) ? '安家费' : '住房/租房补贴');
+  }
+  if (/餐补|饭补|员工食堂|职工食堂|免费三餐/.test(text)) {
+    push(/免费三餐/.test(text) ? '免费三餐' : '食堂/餐补');
+  }
+  if (/wlb|朝九晚六|双休|基本不(?:需要)?加班|不加班/i.test(text)) {
+    push('WLB / 节律友好');
+  }
+  return perks.slice(0, 6);
+}
+
+function buildEmployerReferenceForOffer(formatted) {
+  const candidates = [
+    formatted.canonical_company,
+    formatted.company,
+    ...extractParentBrandNames(formatted.company),
+  ].filter(Boolean);
+
+  let enr = null;
+  let seed = null;
+  let master = null;
+  for (const c of candidates) {
+    const n = normalizeCompanyName(c);
+    if (!n) continue;
+    if (!enr) enr = getEnrichmentForCompany(c);
+    if (!seed) seed = seedEmployerByNorm.get(n) || null;
+    if (!master) master = companyByNorm.get(n) || null;
+  }
+
+  const normSet = new Set(candidates.map((c) => normalizeCompanyName(c)).filter(Boolean));
+  const benches = webBenchmarks.filter((b) => {
+    const bn = normalizeCompanyName(b.company);
+    return bn && normSet.has(bn);
+  });
+
+  const ugVals = [];
+  const msVals = [];
+  const phdVals = [];
+  if (seed) {
+    for (const p of seed.positions || []) {
+      const u = parsePayBounds(p.ug_pay);
+      if (u) ugVals.push(...u);
+      const m = parsePayBounds(p.ms_pay);
+      if (m) msVals.push(...m);
+      const ph = parsePayBounds(p.phd_pay);
+      if (ph) phdVals.push(...ph);
+    }
+  }
+  for (const b of benches) {
+    const lo = Number(b.low_wan);
+    const hi = Number(b.high_wan);
+    if (!Number.isFinite(lo) || !Number.isFinite(hi)) continue;
+    if (b.degree === '本科') ugVals.push(lo, hi);
+    else if (b.degree === '硕士') msVals.push(lo, hi);
+    else if (b.degree === '博士') phdVals.push(lo, hi);
+  }
+
+  const officialSite =
+    (master?.official_site && master.official_site !== '/' ? master.official_site : '') ||
+    enr?.official_site ||
+    benches.find((b) => b.source_url)?.source_url ||
+    '';
+
+  const ugRange = ugVals.length ? fmtPayRange(Math.min(...ugVals), Math.max(...ugVals)) : '';
+  const msRange = msVals.length ? fmtPayRange(Math.min(...msVals), Math.max(...msVals)) : '';
+  const phdRange = phdVals.length ? fmtPayRange(Math.min(...phdVals), Math.max(...phdVals)) : '';
+
+  if (!enr && !seed && !ugRange && !msRange && !phdRange && !officialSite) return null;
+
+  return {
+    matched_name: seed?.company || enr?.company || master?.short_name || formatted.company,
+    official_site: officialSite,
+    pay_structure: enr?.pay_structure || (seed ? '岗位定级基本薪资 + 绩效奖金 / 校招专项补贴' : ''),
+    benefits: enr?.benefits || [],
+    campus_note: enr?.campus_note || seed?.campus_note || benches[0]?.note || '',
+    ug_range: ugRange,
+    ms_range: msRange,
+    phd_range: phdRange,
+    source_label: enr?.source_label || (seed ? '重点校招基准库' : benches[0]?.source_label || '公开校招行情'),
+    verified_year: enr?.verified_year || benches[0]?.year || '2026',
+  };
+}
+
 export function getOfferDetail(chunkId) {
   const target = allValidOffersCache.find((r) => Number(r.chunk_id) === Number(chunkId));
   if (!target) return null;
-  const formatted = formatOfferRow(target);
+  const formatted = {
+    ...formatOfferRow(target),
+    extracted_perks: extractOfferPerks(target.content),
+  };
 
   // Find up to 6 similar-background offers (same major_group & degree)
-  const similar = allValidOffersCache
-    .filter(
-      (r) =>
-        r.chunk_id !== target.chunk_id &&
-        r.major_group === target.major_group &&
-        (r.degree || r.pay_degree) === (target.degree || target.pay_degree)
-    )
+  const sameGroupDeg = allValidOffersCache.filter(
+    (r) =>
+      r.chunk_id !== target.chunk_id &&
+      r.major_group === target.major_group &&
+      (r.degree || r.pay_degree) === (target.degree || target.pay_degree)
+  );
+
+  const similar = sameGroupDeg
     .sort((a, b) => {
       const sameTierA = a.school_tier === target.school_tier ? 1 : 0;
       const sameTierB = b.school_tier === target.school_tier ? 1 : 0;
@@ -276,5 +397,28 @@ export function getOfferDetail(chunkId) {
     .slice(0, 6)
     .map(formatOfferRow);
 
-  return { offer: formatted, similar };
+  // Build peer reference stats (prefer same city + major + degree when >= 4 priced samples)
+  const targetCity = formatted.city && formatted.city !== '未标注' ? formatted.city : '';
+  const cityPeerVals = targetCity
+    ? sameGroupDeg
+        .filter((r) => (r.city || r.pay_city || '').includes(targetCity) && (r.cash_annual_wan ?? r.annual_wan) != null)
+        .map((r) => Number(r.cash_annual_wan ?? r.annual_wan))
+    : [];
+  const allPeerVals = sameGroupDeg
+    .filter((r) => (r.cash_annual_wan ?? r.annual_wan) != null)
+    .map((r) => Number(r.cash_annual_wan ?? r.annual_wan));
+  const useCityPeer = cityPeerVals.length >= 4;
+  const peerStats = computePayStats(useCityPeer ? cityPeerVals : allPeerVals);
+  const peer_reference = peerStats.count >= 3
+    ? {
+        scope_label: useCityPeer
+          ? `${targetCity} · ${formatted.major_group}（${formatted.degree}）实证参照`
+          : `全国 · ${formatted.major_group}（${formatted.degree}）实证参照`,
+        stats: peerStats,
+      }
+    : null;
+
+  const employer_reference = buildEmployerReferenceForOffer(formatted);
+
+  return { offer: formatted, similar, employer_reference, peer_reference };
 }

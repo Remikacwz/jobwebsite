@@ -10,6 +10,7 @@ import {
   DATA_DIR,
   employerPositionsSeed,
   expandRegionTerms,
+  extractParentBrandNames,
   fmtPayRange,
   getParentInfo,
   normalizeCompanyName,
@@ -91,21 +92,27 @@ function buildPayHintIndex() {
     }
   }
 
-  // Group benchmark ranges by normalized company
+  // Group benchmark ranges by normalized company & aliases
   const benchByNorm = new Map();
   for (const b of webBenchmarks) {
-    const n = normalizeCompanyName(b.company);
-    if (!n) continue;
-    if (!benchByNorm.has(n)) benchByNorm.set(n, []);
-    benchByNorm.get(n).push(b);
+    const names = [b.company, ...(b.aliases || [])].filter(Boolean);
+    for (const nm of names) {
+      const n = normalizeCompanyName(nm);
+      if (!n) continue;
+      if (!benchByNorm.has(n)) benchByNorm.set(n, []);
+      benchByNorm.get(n).push(b);
+    }
   }
 
-  function makeHint(canonicalName, masterId, seedObj) {
+  function makeHint(canonicalName, masterId, seedObj, lookupNorm = '') {
     const norm = normalizeCompanyName(canonicalName);
     const isSubEntity = /od|外包|海思/i.test(canonicalName);
     const offerList = isSubEntity
-      ? offersByNorm.get(norm) || []
-      : (masterId ? offersByMasterId.get(masterId) : null) || offersByNorm.get(norm) || [];
+      ? offersByNorm.get(norm) || (lookupNorm ? offersByNorm.get(lookupNorm) : null) || []
+      : (masterId ? offersByMasterId.get(masterId) : null) ||
+        offersByNorm.get(norm) ||
+        (lookupNorm ? offersByNorm.get(lookupNorm) : null) ||
+        [];
 
     const allVals = offerList.filter((x) => x.cash != null).map((x) => x.cash);
     const msVals = offerList.filter((x) => x.cash != null && x.deg === '硕士').map((x) => x.cash);
@@ -132,7 +139,10 @@ function buildPayHintIndex() {
       if (seedMs.length) payBadge = `重点岗薪 · 硕 ${fmtPayRange(Math.min(...seedMs), Math.max(...seedMs))}`;
       else if (seedUg.length) payBadge = `重点岗薪 · 本 ${fmtPayRange(Math.min(...seedUg), Math.max(...seedUg))}`;
     } else {
-      const benches = benchByNorm.get(norm) || [];
+      const benches =
+        (benchByNorm.get(norm)?.length ? benchByNorm.get(norm) : null) ||
+        (lookupNorm && benchByNorm.get(lookupNorm)?.length ? benchByNorm.get(lookupNorm) : null) ||
+        [];
       if (benches.length) {
         const lows = benches.map((b) => Number(b.low_wan)).filter((v) => Number.isFinite(v) && v > 0);
         const highs = benches.map((b) => Number(b.high_wan)).filter((v) => Number.isFinite(v) && v > 0);
@@ -166,14 +176,14 @@ function buildPayHintIndex() {
     }
   }
 
-  // Register benchmark & offer companies
+  // Register benchmark & offer companies (including enriched benchmarks not yet in company_master)
   for (const norm of new Set([...offersByNorm.keys(), ...benchByNorm.keys()])) {
     if (payHintByNorm.has(norm)) continue;
     const master = companyByNorm.get(norm);
     const seed = seedEmployerByNorm.get(norm);
-    const disp = seed?.company || master?.short_name || master?.canonical_name;
+    const disp = seed?.company || master?.short_name || master?.canonical_name || benchByNorm.get(norm)?.[0]?.company;
     if (!disp) continue;
-    const hint = makeHint(disp, master?.id || null, seed || null);
+    const hint = makeHint(disp, master?.id || null, seed || null, norm);
     if (hint) payHintByNorm.set(norm, hint);
   }
 }
@@ -183,8 +193,12 @@ buildPayHintIndex();
 export function getPayHintForCompany(name) {
   if (!name) return null;
   const n = normalizeCompanyName(name);
-  if (!n) return null;
-  return payHintByNorm.get(n) || null;
+  if (n && payHintByNorm.has(n)) return payHintByNorm.get(n);
+  for (const pb of extractParentBrandNames(name)) {
+    const pn = normalizeCompanyName(pb);
+    if (pn && payHintByNorm.has(pn)) return payHintByNorm.get(pn);
+  }
+  return null;
 }
 
 // Load all 12,829 jobs into memory once (~10MB) for instant sub-5ms multi-filter queries & facets
@@ -220,7 +234,11 @@ if (jobsDb) {
     const views = safeJsonParse(r.views, []);
     const batchTags = safeJsonParse(r.batch_tags, []);
     const matchedNorm = normalizeCompanyName(r.matched_employer || r.company_name);
-    const payHint = payHintByNorm.get(r.company_norm) || payHintByNorm.get(matchedNorm) || null;
+    const payHint =
+      payHintByNorm.get(r.company_norm) ||
+      payHintByNorm.get(matchedNorm) ||
+      getPayHintForCompany(r.company_name) ||
+      null;
     const masterRow =
       (payHint?.master_id ? companyById.get(payHint.master_id) : null) ||
       (r.matched_master_id ? companyById.get(r.matched_master_id) : null) ||
@@ -514,7 +532,7 @@ export function searchJobs({
     }
 
     if (degree && j.degree_norm !== degree) continue;
-    if (ownership && j.ownership !== ownership) continue;
+    if (ownership && j.ownership !== ownership && !j.view_set.has(ownership)) continue;
     if (batch && !j.batch_tags.includes(batch)) continue;
     if (cohort && !j.cohort.includes(cohort)) continue;
     if (has_deadline && !j.deadline_date) continue;
